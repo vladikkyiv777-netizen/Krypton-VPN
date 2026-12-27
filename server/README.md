@@ -1,5 +1,11 @@
 # Свой сервер за 4 шага (VPS с Ubuntu, домен для админки)
 
+**Админка одной командой** (домен не нужен):
+
+    curl -fsSLO https://raw.githubusercontent.com/vladikkyiv777-netizen/Krypton-VPN/main/server/setup-admin.sh && bash setup-admin.sh
+
+Ниже то же самое вручную.
+
 ## 1. Xray с VLESS + Reality
     bash -c "$(curl -L https://github.com/XTLS/Xray-install/raw/main/install-release.sh)" @ install
     xray uuid            # UUID клиента

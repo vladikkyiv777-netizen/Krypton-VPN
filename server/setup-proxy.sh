@@ -11,7 +11,10 @@ CERTS=/usr/local/etc/xray/certs
 apt-get update -qq && apt-get install -y -qq curl openssl certbot python3 >/dev/null
 command -v xray >/dev/null || bash -c "$(curl -fsSL https://github.com/XTLS/Xray-install/raw/main/install-release.sh)" @ install
 command -v ufw >/dev/null && { ufw allow 80/tcp >/dev/null; ufw allow "$PORT"/tcp >/dev/null; } || true
-certbot certonly --standalone -n --agree-tos -m "$EMAIL" -d "$DOMAIN"
+# Если админка (Caddy) занимает порт 80, она останавливается только на время выпуска и продления.
+HOOKS=()
+systemctl is-active -q caddy && HOOKS=(--pre-hook "systemctl stop caddy" --post-hook "systemctl start caddy")
+certbot certonly --standalone -n --agree-tos -m "$EMAIL" -d "$DOMAIN" "${HOOKS[@]}"
 
 # Копия сертификата для Xray, обновляется после каждого продления.
 HOOK=/etc/letsencrypt/renewal-hooks/deploy/krypton.sh
