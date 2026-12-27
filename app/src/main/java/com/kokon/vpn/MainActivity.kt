@@ -2,6 +2,7 @@ package com.kokon.vpn
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.net.VpnService
 import android.provider.Settings
@@ -67,6 +68,22 @@ class MainActivity : Activity() {
     override fun onResume() { super.onResume(); billing.refresh() }
     override fun onDestroy() { VpnTunnel.listener = null; billing.close(); web.destroy(); super.onDestroy() }
 
+    private fun chooseApps() {
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val apps = packageManager.queryIntentActivities(launcher, 0)
+            .map { it.activityInfo.packageName to it.loadLabel(packageManager).toString() }
+            .filter { it.first != packageName }.distinctBy { it.first }.sortedBy { it.second.lowercase() }
+        val selected = Options.apps(this).toMutableSet()
+        AlertDialog.Builder(this)
+            .setMultiChoiceItems(
+                apps.map { it.second }.toTypedArray(),
+                BooleanArray(apps.size) { apps[it].first in selected },
+            ) { _, i, on -> if (on) selected.add(apps[i].first) else selected.remove(apps[i].first) }
+            .setPositiveButton(android.R.string.ok) { _, _ -> Options.saveApps(this, selected) }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
     inner class Bridge {
         /** id пустой: перебрать все доступные серверы. */
         @JavascriptInterface fun connect(id: String) = runOnUiThread {
@@ -84,6 +101,8 @@ class MainActivity : Activity() {
             if (Servers.add(this@MainActivity, link.trim(), "Мой сервер")) sendServers()
             else Toast.makeText(this@MainActivity, "Неверная ссылка vless://", Toast.LENGTH_LONG).show()
         }
+        @JavascriptInterface fun options(json: String) = Options.save(applicationContext, json)
+        @JavascriptInterface fun pickApps() = runOnUiThread { chooseApps() }
         @JavascriptInterface fun disconnect() = runOnUiThread {
             startService(Intent(this@MainActivity, VpnTunnel::class.java).setAction(VpnTunnel.STOP))
         }

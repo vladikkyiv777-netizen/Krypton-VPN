@@ -37,13 +37,11 @@ class VpnTunnel : VpnService() {
         for (server in Servers.byIds(this, ids)) {
             try {
                 val config = XrayConfig.build(server.link)
-                val descriptor = Builder().setSession("Krypton VPN").setMtu(1500)
+                val builder = Builder().setSession("Krypton VPN").setMtu(1500)
                     .addAddress("10.10.10.2", 32).addRoute("0.0.0.0", 0)
                     .addAddress("fd00:10:10::2", 128).addRoute("::", 0)
-                    .addDnsServer("1.1.1.1").addDnsServer("8.8.8.8")
-                    // Соединения самого ядра не должны попадать обратно в туннель.
-                    .addDisallowedApplication(packageName)
-                    .establish() ?: throw IllegalStateException("no VPN permission")
+                Options.apply(this, builder)
+                val descriptor = builder.establish() ?: throw IllegalStateException("no VPN permission")
                 tun = descriptor
                 val controller = Libv2ray.newCoreController(object : CoreCallbackHandler {
                     override fun startup(): Long = 0

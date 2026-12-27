@@ -32,8 +32,7 @@ object XrayConfig {
             "settings" to obj("vnext" to arr(obj("address" to u.host!!.trim('[', ']'), "port" to u.port, "users" to arr(user)))),
             "streamSettings" to stream)
         val tun = obj("tag" to "tun", "protocol" to "tun",
-            "settings" to obj("name" to "xray0", "MTU" to 1500),
-            "sniffing" to obj("enabled" to true, "destOverride" to arr("http", "tls", "quic")))
+            "settings" to obj("name" to "xray0", "MTU" to 1500))
         return obj("log" to obj("loglevel" to "warning"), "inbounds" to arr(tun), "outbounds" to arr(proxy)).toString()
     }
 }
