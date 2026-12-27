@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+"""Админка и список серверов Krypton VPN. Только стандартная библиотека.
+Запуск: ADMIN_PASSWORD='длинный-пароль' python3 server.py  (слушает 127.0.0.1:8080, HTTPS даёт Caddy)"""
+import base64, hmac, html, json, os, secrets, threading, time, uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlsplit
+
+PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
+DB = os.environ.get("DB_FILE", "servers.json")
+CSRF = secrets.token_urlsafe(32)
+LOCK = threading.Lock()
+
+def load():
+    try:
+        with open(DB, encoding="utf-8") as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return []
+
+def save(rows):
+    tmp = DB + ".tmp"
+    with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+        json.dump(rows, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, DB)
+
+def check(country, name, link):
+    if not (len(country) == 2 and country.isascii() and country.isalpha()):
+        return "Код страны: две латинские буквы, например NL"
+    if not name or len(name) > 60:
+        return "Название: от 1 до 60 символов"
+    try:
+        u = urlsplit(link)
+        ok = u.scheme == "vless" and u.username and u.hostname and u.port
+    except ValueError:
+        ok = False
+    return "" if ok else "Нужна ссылка vless://UUID@адрес:порт?..."
+
+def page(error=""):
+    e = html.escape
+    rows = "".join(f"""<tr><td>{e(r['country'])}</td><td>{e(r['name'])}</td><td>{e(urlsplit(r['link']).hostname)}</td>
+<td>{'Plus' if r['plus'] else 'Free'}</td><td>{'виден' if r['on'] else 'скрыт'}</td><td>
+<form method=post><input type=hidden name=csrf value={CSRF}><input type=hidden name=id value="{r['id']}">
+<button name=action value=toggle>Скрыть/показать</button>
+<button name=action value=delete onclick="return confirm('Удалить?')">Удалить</button></form></td></tr>""" for r in load())
+    return f"""<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>Krypton: серверы</title><style>body{{font:16px system-ui;background:#070a1a;color:#eef0ff;max-width:900px;margin:auto;padding:16px}}
+input,button{{font:inherit;padding:9px;border-radius:9px;border:1px solid #a855f7;background:#10142b;color:#fff;margin:3px 0}}
+.f input:not([type=checkbox]){{width:100%;box-sizing:border-box}}button{{background:#3b1578}}td{{padding:6px;border-bottom:1px solid #252a4d}}div{{overflow-x:auto}}</style>
+<h1>Серверы</h1><p style="color:#ff6fae">{e(error)}</p>
+<form method=post class=f><input type=hidden name=csrf value={CSRF}>
+<input name=country placeholder="Код страны (NL, DE, US)" maxlength=2 required>
+<input name=name placeholder="Название (Амстердам 1)" maxlength=60 required>
+<input name=link placeholder="vless://..." required autocomplete=off>
+<label><input type=checkbox name=plus> только Plus</label><br><button name=action value=add>Добавить сервер</button></form>
+<div><table>{rows}</table></div>"""
+
+class Handler(BaseHTTPRequestHandler):
+    def reply(self, code, body, kind="text/html", extra=()):
+        data = body.encode()
+        self.send_response(code)
+        self.send_header("Content-Type", kind + "; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Frame-Options", "DENY")
+        for k, v in extra:
+            self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(data)
+
+    def authed(self):
+        want = "Basic " + base64.b64encode(("admin:" + PASSWORD).encode()).decode()
+        if hmac.compare_digest(self.headers.get("Authorization", "").encode(), want.encode()):
+            return True
+        if self.headers.get("Authorization"):
+            time.sleep(1)  # замедляет перебор пароля
+        self.reply(401, "Нужен пароль", extra=[("WWW-Authenticate", 'Basic realm="kokon"')])
+        return False
+
+    def do_GET(self):
+        if self.path == "/api/servers":
+            rows = [{k: r[k] for k in ("id", "country", "name", "link", "plus")} for r in load() if r["on"]]
+            return self.reply(200, json.dumps(rows, ensure_ascii=False), "application/json")
+        if self.path != "/admin":
+            return self.reply(404, "Нет такой страницы")
+        if self.authed():
+            self.reply(200, page())
+
+    def do_POST(self):
+        if self.path != "/admin" or not self.authed():
+            return
+        size = int(self.headers.get("Content-Length") or 0)
+        if not 0 < size <= 16384:
+            return self.reply(400, "Неверный запрос")
+        f = {k: v[0].strip() for k, v in parse_qs(self.rfile.read(size).decode()).items()}
+        if not hmac.compare_digest(f.get("csrf", "").encode(), CSRF.encode()):
+            return self.reply(403, page("Страница устарела, повторите действие"))
+        with LOCK:
+            rows = load()
+            if f.get("action") == "add":
+                country, name, link = f.get("country", "").upper(), f.get("name", ""), f.get("link", "")
+                error = check(country, name, link)
+                if error:
+                    return self.reply(400, page(error))
+                rows.append({"id": uuid.uuid4().hex, "country": country, "name": name,
+                             "link": link, "plus": "plus" in f, "on": True})
+            elif f.get("action") == "delete":
+                rows = [r for r in rows if r["id"] != f.get("id")]
+            elif f.get("action") == "toggle":
+                for r in rows:
+                    if r["id"] == f.get("id"):
+                        r["on"] = not r["on"]
+            save(rows)
+        self.reply(303, "", extra=[("Location", "/admin")])
+
+if __name__ == "__main__":
+    if len(PASSWORD) < 12:
+        raise SystemExit("Задайте ADMIN_PASSWORD длиной не меньше 12 символов")
+    ThreadingHTTPServer(("127.0.0.1", int(os.environ.get("PORT", 8080))), Handler).serve_forever()

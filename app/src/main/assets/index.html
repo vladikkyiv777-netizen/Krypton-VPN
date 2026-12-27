@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Krypton VPN: прототип</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 108 108'><rect width='108' height='108' rx='26' fill='%230b0d24'/><path d='M54 18 85 36v36L54 90 23 72V36z' fill='%232a0f5c' stroke='%23a855f7' stroke-width='3' stroke-linejoin='round'/><g fill='none' stroke-linecap='round' stroke-linejoin='round'><path d='M42 36v36M68 36 44 55M52 49l17 23' stroke='%23a855f7' stroke-width='13' opacity='.45'/><path d='M42 36v36M68 36 44 55M52 49l17 23' stroke='%23f5ecff' stroke-width='7'/></g></svg>">
+<meta name="claude:search" content="Демонстраційний прототип мобільного VPN-застосунку. Можна імітувати з'єднання, вибирати країни, створювати профілі та змінювати налаштування. Темний дизайн з м'ятними акцентами. Справжній трафік не шифрується.">
+<style>
+:root{--bg:#070a1a;--card:#10142b;--line:#252a4d;--tx:#eef0ff;--mut:#9aa0c8;--ac:#b57bff;--acx:#fff;--btn:#3b1578;--neon:#a855f7;--warn:#ff6fae;--plus:#ffc857}
+:root[data-t=light]{--bg:#f5f3ff;--card:#fff;--line:#e2dcf5;--tx:#171233;--mut:#625d80;--ac:#6d28d9;--acx:#fff;--btn:#4c1d95;--neon:#8b5cf6;--warn:#c2336f;--plus:#8a5a00}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+body{background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,sans-serif}
+button,input,select{font:inherit;color:inherit}
+button{background:none;border:0;cursor:pointer;text-align:left}
+#app{max-width:480px;margin:auto;min-height:100vh;padding:calc(12px + env(safe-area-inset-top)) 18px calc(96px + env(safe-area-inset-bottom))}
+h1{font-size:30px;margin:10px 0 16px}
+h3{color:var(--ac);font-size:14px;margin:22px 0 6px}
+.top{display:flex;justify-content:space-between;align-items:center}.brand{display:flex;align-items:center;gap:8px;font-weight:700}.logo{filter:drop-shadow(0 0 7px var(--neon));border-radius:24%}.top button{font-size:13px;border:1px solid var(--line);background:var(--card);border-radius:20px;padding:5px 11px}
+.demo{font-size:12px;color:var(--plus);text-align:center}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px;margin:10px 0}
+.row{display:flex;align-items:center;gap:14px;width:100%;padding:14px 0;border-bottom:1px solid var(--line)}
+.row .m{flex:1}.row small,.mut{display:block;color:var(--mut);font-size:13px}
+.ico{font-size:24px;width:32px;text-align:center}
+.btn{display:block;width:100%;text-align:center;background:var(--ac);color:var(--acx);font-weight:700;border-radius:14px;padding:14px;margin-top:12px}
+.ghost{background:var(--card);color:var(--tx);border:1px solid var(--line)}
+.plus{border:1px solid var(--plus);color:var(--plus);border-radius:9px;padding:2px 8px;font-size:12px;font-weight:700}
+.sw{width:50px;height:30px;border-radius:20px;background:var(--line);position:relative;flex:none}
+.sw::after{content:"";position:absolute;width:24px;height:24px;border-radius:50%;background:#fff;top:3px;left:3px;transition:.2s;box-shadow:0 1px 3px #0005}
+.sw.on{background:var(--ac)}.sw.on::after{left:23px}
+nav{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--line);display:flex;justify-content:center;padding:8px 0 calc(8px + env(safe-area-inset-bottom));z-index:2}
+nav button{flex:1;max-width:120px;text-align:center;font-size:12px;color:var(--mut)}
+nav b{display:block;font-size:20px;border-radius:20px;margin:0 14px}
+nav .on{color:var(--ac)}nav .on b{background:color-mix(in srgb,var(--ac) 18%,transparent)}
+.hero{text-align:center;padding:14px 0}
+.orb{width:150px;height:150px;padding:0;border-radius:50%;margin:26px auto;display:grid;place-items:center;text-align:center;font-size:54px;border:2px solid var(--warn);box-shadow:0 0 0 16px color-mix(in srgb,var(--warn) 10%,transparent),0 0 0 34px color-mix(in srgb,var(--warn) 5%,transparent);transition:.5s}
+.orb.on{border-color:var(--ac);box-shadow:0 0 0 16px color-mix(in srgb,var(--ac) 14%,transparent),0 0 0 34px color-mix(in srgb,var(--ac) 7%,transparent)}
+.orb.wait{border-color:var(--plus);animation:p 1s infinite alternate}
+@keyframes p{to{transform:scale(1.06)}}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:4px 0}
+.chips button{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 14px;white-space:nowrap}
+.chips .on{background:var(--ac);color:var(--acx)}
+.field{width:100%;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin:8px 0}
+#sheet{position:fixed;inset:0;background:#0008;display:none;align-items:flex-end;justify-content:center;z-index:3}
+#sheet>div{background:var(--bg);width:100%;max-width:480px;max-height:88vh;overflow:auto;border-radius:26px 26px 0 0;padding:20px 20px calc(20px + env(safe-area-inset-bottom))}
+.btn:not(.ghost),.chips button.on,.sw.on{background:var(--btn);color:#fff;border:1px solid var(--neon);box-shadow:0 0 8px var(--neon),0 0 20px color-mix(in srgb,var(--neon) 55%,transparent),inset 0 0 10px color-mix(in srgb,var(--neon) 45%,transparent)}
+.sw.on{border:0}
+.btn.ghost,.top button{border-color:color-mix(in srgb,var(--neon) 60%,transparent);box-shadow:0 0 8px color-mix(in srgb,var(--neon) 40%,transparent)}
+.orb{background:radial-gradient(circle,var(--btn),transparent 75%)}
+.orb.on{border-color:var(--neon);box-shadow:0 0 25px var(--neon),0 0 60px var(--neon),inset 0 0 30px var(--neon)}
+nav .on b{box-shadow:0 0 12px color-mix(in srgb,var(--neon) 80%,transparent)}
+.chips{padding:12px}.chips{margin:0 -12px}
+.orb:not(.on){border-color:var(--neon);box-shadow:0 0 14px var(--neon),0 0 34px color-mix(in srgb,var(--neon) 55%,transparent),inset 0 0 18px color-mix(in srgb,var(--neon) 60%,transparent)}
+#sheet.full>div{height:100%;max-height:100%;border-radius:0;padding-bottom:0}
+.shield{font-size:72px;filter:drop-shadow(0 0 18px var(--neon))}
+.perk{padding:5px 4px}
+.foot{position:sticky;bottom:0;background:var(--bg);text-align:center;padding:2px 4px calc(12px + env(safe-area-inset-bottom));margin:0 -4px}
+.price{margin:10px 0 4px}.skip{display:block;width:100%;text-align:center;text-decoration:underline;color:var(--mut);padding:8px}
+.btn:disabled{opacity:.4;box-shadow:none!important;cursor:default}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<nav id="nav"></nav>
+<div id="sheet"><div id="box"></div></div>
+<script>
+const $=s=>document.querySelector(s);
+const def={tab:'home',filter:'all',plus:false,conn:null,theme:'dark',proto:'Smart (авто)',nat:'Тип 3',dns:'',sw:{alt:true,ipv6:true},split:'Вимкнено',
+profiles:[['📺','Потокове відео США','US'],['🎮','Ігри',''],['🕶️','Антицензура',''],['🛡️','Максимальна безпека',''],['💼','Робота / Школа','']].map(([i,n,c])=>({i,n,c,p:'Stealth',shield:true}))};
+let S=def;try{S=Object.assign({},def,JSON.parse(localStorage.getItem('kokon')||'{}'))}catch(e){}
+let q='',timer,started=0,state='off';
+const save=()=>{try{localStorage.setItem('kokon',JSON.stringify(S))}catch(e){}};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const LANGS={uk:'Українська',ru:'Русский',en:'English',pl:'Polski',de:'Deutsch',es:'Español'},KEYS=Object.keys(LANGS);
+const DICT=Object.fromEntries(`ДЕМО · трафік не шифрується|ДЕМО · трафик не шифруется|DEMO · traffic is not encrypted|DEMO · ruch nie jest szyfrowany|DEMO · Datenverkehr ist nicht verschlüsselt|DEMO · el tráfico no se cifra
+Демо: з'єднано|Демо: подключено|Demo: connected|Demo: połączono|Demo: verbunden|Demo: conectado
+З'єднання…|Подключение…|Connecting…|Łączenie…|Verbinden…|Conectando…
+Не підключено|Не подключено|Not connected|Nie połączono|Nicht verbunden|Sin conexión
+умовна IP|условный IP|sample IP|przykładowe IP|Beispiel-IP|IP de ejemplo
+Натисніть на коло, щоб спробувати|Нажмите на круг, чтобы попробовать|Tap the circle to try|Dotknij koła, aby spróbować|Zum Testen auf den Kreis tippen|Toca el círculo para probar
+Найшвидший безплатний сервер|Самый быстрый бесплатный сервер|Fastest free server|Najszybszy darmowy serwer|Schnellster Gratis-Server|Servidor gratuito más rápido
+Автоматично з|Автоматически из|Auto-selected from|Automatycznie z|Automatisch aus|Automático entre
+З'єднатися|Подключиться|Connect|Połącz|Verbinden|Conectar
+Від'єднатися|Отключиться|Disconnect|Rozłącz|Trennen|Desconectar
+Krypton Plus|Krypton Plus|Krypton Plus|Krypton Plus|Krypton Plus|Krypton Plus
+Усі країни та функції|Все страны и функции|All countries and features|Wszystkie kraje i funkcje|Alle Länder und Funktionen|Todos los países y funciones
+Країни|Страны|Countries|Kraje|Länder|Países
+Всі|Все|All|Wszystkie|Alle|Todos
+Пошук країни|Поиск страны|Search country|Szukaj kraju|Land suchen|Buscar país
+Безплатно доступні 10 країн, решта в Plus.|Бесплатно доступны 10 стран, остальные в Plus.|10 countries are free, the rest are in Plus.|10 krajów za darmo, reszta w Plus.|10 Länder gratis, der Rest in Plus.|10 países gratis, el resto en Plus.
+Подвійний маршрут через два сервери.|Двойной маршрут через два сервера.|Double route through two servers.|Podwójna trasa przez dwa serwery.|Doppelte Route über zwei Server.|Doble ruta por dos servidores.
+Сервери для обміну файлами.|Серверы для обмена файлами.|Servers for file sharing.|Serwery do wymiany plików.|Server für Filesharing.|Servidores para compartir archivos.
+Вихід у мережу Tor через VPN.|Выход в сеть Tor через VPN.|Access to Tor over VPN.|Dostęp do Tor przez VPN.|Zugang zu Tor über VPN.|Acceso a Tor por VPN.
+Нічого не знайдено.|Ничего не найдено.|Nothing found.|Nic nie znaleziono.|Nichts gefunden.|Sin resultados.
+Найшвидша країна|Самая быстрая страна|Fastest country|Najszybszy kraj|Schnellstes Land|País más rápido
+Профілі|Профили|Profiles|Profile|Profile|Perfiles
+Профілів ще немає.|Профилей пока нет.|No profiles yet.|Brak profili.|Noch keine Profile.|Aún no hay perfiles.
+Створити профіль|Создать профиль|Create profile|Utwórz profil|Profil erstellen|Crear perfil
+Потокове відео США|Стриминг США|US streaming|Streaming USA|US-Streaming|Streaming EE. UU.
+Ігри|Игры|Gaming|Gry|Spiele|Juegos
+Антицензура|Антицензура|Anti-censorship|Antycenzura|Anti-Zensur|Anticensura
+Максимальна безпека|Максимальная безопасность|Maximum security|Maksymalne bezpieczeństwo|Maximale Sicherheit|Máxima seguridad
+Робота / Школа|Работа / Школа|Work / School|Praca / Szkoła|Arbeit / Schule|Trabajo / Escuela
+Мій профіль|Мой профиль|My profile|Mój profil|Mein Profil|Mi perfil
+(копія)|(копия)|(copy)|(kopia)|(Kopie)|(copia)
+Налаштування|Настройки|Settings|Ustawienia|Einstellungen|Ajustes
+Домівка|Главная|Home|Start|Start|Inicio
+Обліковий запис|Учётная запись|Account|Konto|Konto|Cuenta
+Гість|Гость|Guest|Gość|Gast|Invitado
+Зареєструватися / увійти|Регистрация / вход|Sign up / log in|Rejestracja / logowanie|Registrieren / anmelden|Registrarse / entrar
+Функції|Функции|Features|Funkcje|Funktionen|Funciones
+Блокує рекламу, трекери, шкідливі сайти|Блокирует рекламу, трекеры, вредные сайты|Blocks ads, trackers, harmful sites|Blokuje reklamy, trackery, złe strony|Blockiert Werbung, Tracker, Schadseiten|Bloquea anuncios, rastreadores y sitios dañinos
+Роздільне тунелювання|Раздельное туннелирование|Split tunneling|Dzielone tunelowanie|Split-Tunneling|Túnel dividido
+Вимкнено|Выключено|Off|Wyłączone|Aus|Desactivado
+Лише вибрані програми|Только выбранные приложения|Only selected apps|Tylko wybrane aplikacje|Nur ausgewählte Apps|Solo apps elegidas
+Усі, крім вибраних|Все, кроме выбранных|All except selected|Wszystkie oprócz wybranych|Alle außer ausgewählten|Todas menos las elegidas
+Тунелювання|Туннелирование|Tunneling|Tunelowanie|Tunneling|Túnel
+Блокує інтернет, якщо VPN обірвався|Блокирует интернет при обрыве VPN|Blocks internet if VPN drops|Blokuje internet po zerwaniu VPN|Sperrt Internet bei VPN-Abbruch|Bloquea internet si cae la VPN
+З'єднання|Соединение|Connection|Połączenie|Verbindung|Conexión
+Автоз'єднання|Автоподключение|Auto-connect|Autopołączenie|Automatisch verbinden|Conexión automática
+Під час запуску застосунку|При запуске приложения|When the app starts|Przy starcie aplikacji|Beim App-Start|Al abrir la app
+Протокол|Протокол|Protocol|Protokół|Protokoll|Protocolo
+Smart (авто)|Smart (авто)|Smart (auto)|Smart (auto)|Smart (auto)|Smart (auto)
+Пришвидшує з’єднання|Ускоряет соединение|Speeds up the connection|Przyspiesza połączenie|Beschleunigt die Verbindung|Acelera la conexión
+Додаткові налаштування|Дополнительные настройки|Advanced settings|Ustawienia zaawansowane|Erweiterte Einstellungen|Ajustes avanzados
+Загальні|Общие|General|Ogólne|Allgemein|General
+Сповіщення|Уведомления|Notifications|Powiadomienia|Mitteilungen|Notificaciones
+Про стан з’єднання|О состоянии соединения|About connection status|O stanie połączenia|Zum Verbindungsstatus|Sobre el estado de la conexión
+Тема|Тема|Theme|Motyw|Design|Tema
+Темна|Тёмная|Dark|Ciemny|Dunkel|Oscuro
+Світла|Светлая|Light|Jasny|Hell|Claro
+Піктограма програми|Значок приложения|App icon|Ikona aplikacji|App-Symbol|Icono de la app
+Віджет|Виджет|Widget|Widżet|Widget|Widget
+Підтримка|Поддержка|Support|Pomoc|Support|Soporte
+Центр підтримки|Центр поддержки|Help center|Centrum pomocy|Hilfezentrum|Centro de ayuda
+Повідомити про проблему|Сообщить о проблеме|Report a problem|Zgłoś problem|Problem melden|Informar un problema
+Журнали налагодження|Журналы отладки|Debug logs|Dzienniki debugowania|Debug-Protokolle|Registros de depuración
+Додатково|Дополнительно|Advanced|Zaawansowane|Erweitert|Avanzado
+Альтернативна маршрутизація|Альтернативная маршрутизация|Alternative routing|Alternatywne trasowanie|Alternatives Routing|Enrutamiento alternativo
+Якщо мережа блокує сервіс|Если сеть блокирует сервис|If the network blocks the service|Gdy sieć blokuje usługę|Falls das Netz den Dienst blockiert|Si la red bloquea el servicio
+LAN-з’єднання|LAN-подключения|LAN connections|Połączenia LAN|LAN-Verbindungen|Conexiones LAN
+Принтери та колонки в локальній мережі|Принтеры и колонки в локальной сети|Printers and speakers on your network|Drukarki i głośniki w sieci lokalnej|Drucker und Lautsprecher im Heimnetz|Impresoras y altavoces en tu red
+Власна DNS|Свой DNS|Custom DNS|Własny DNS|Eigener DNS|DNS propio
+напр.|напр.|e.g.|np.|z. B.|p. ej.
+Підтримка IPv6|Поддержка IPv6|IPv6 support|Obsługa IPv6|IPv6-Unterstützung|Compatibilidad IPv6
+Трафік IPv6 через VPN|Трафик IPv6 через VPN|IPv6 traffic through VPN|Ruch IPv6 przez VPN|IPv6-Verkehr über VPN|Tráfico IPv6 por VPN
+Тип 2|Тип 2|Type 2|Typ 2|Typ 2|Tipo 2
+Тип 3|Тип 3|Type 3|Typ 3|Typ 3|Tipo 3
+Тривалість|Длительность|Duration|Czas|Dauer|Duración
+Закрити|Закрыть|Close|Zamknij|Schließen|Cerrar
+Зберегти|Сохранить|Save|Zapisz|Speichern|Guardar
+Новий профіль|Новый профиль|New profile|Nowy profil|Neues Profil|Nuevo perfil
+Редагування|Редактирование|Edit profile|Edycja|Bearbeiten|Edición
+Назва|Название|Name|Nazwa|Name|Nombre
+Редагувати|Редактировать|Edit|Edytuj|Bearbeiten|Editar
+Дублювати|Дублировать|Duplicate|Duplikuj|Duplizieren|Duplicar
+Видалити|Удалить|Delete|Usuń|Löschen|Eliminar
+Піктограма|Значок|Icon|Ikona|Symbol|Icono
+Журнали|Журналы|Logs|Dzienniki|Protokolle|Registros
+Демо: оплата не проводиться|Демо: оплата не проводится|Demo: no payment is made|Demo: brak płatności|Demo: keine Zahlung|Demo: no hay ningún pago
+60+ країн замість 10|60+ стран вместо 10|60+ countries instead of 10|60+ krajów zamiast 10|60+ Länder statt 10|Más de 60 países en vez de 10
+Вибір розташування|Выбор расположения|Choose location|Wybór lokalizacji|Standortwahl|Elegir ubicación
+Блокування реклами та стеження|Блокировка рекламы и слежки|Ad and tracker blocking|Blokada reklam i śledzenia|Werbe- und Trackingschutz|Bloqueo de anuncios y rastreo
+Увімкнути Plus безкоштовно (демо)|Включить Plus бесплатно (демо)|Enable Plus for free (demo)|Włącz Plus za darmo (demo)|Plus gratis aktivieren (Demo)|Activar Plus gratis (demo)
+У прототипі реєстрації немає: паролі та пошта не збираються.|В прототипе нет регистрации: пароли и почта не собираются.|The prototype has no sign-up: no passwords or email are collected.|Prototyp nie ma rejestracji: nie zbiera haseł ani e-maili.|Der Prototyp hat keine Anmeldung: Es werden keine Passwörter oder E-Mails erfasst.|El prototipo no tiene registro: no se recogen contraseñas ni correos.
+Вибір піктограми з’явиться у версії для Android.|Выбор значка появится в версии для Android.|Icon choice will come in the Android version.|Wybór ikony pojawi się w wersji na Androida.|Die Symbolwahl kommt in der Android-Version.|La elección de icono llegará en la versión Android.
+Віджет на екрані доступний лише в нативному застосунку.|Виджет на экране доступен только в нативном приложении.|A home screen widget needs a native app.|Widżet wymaga natywnej aplikacji.|Ein Widget gibt es nur in einer nativen App.|El widget requiere una app nativa.
+Це прототип. Кнопка з’єднання лише імітує VPN і не захищає трафік.|Это прототип. Кнопка подключения только имитирует VPN и не защищает трафик.|This is a prototype. Connect only simulates a VPN and does not protect traffic.|To prototyp. Przycisk tylko symuluje VPN i nie chroni ruchu.|Dies ist ein Prototyp. Verbinden simuliert nur ein VPN und schützt nichts.|Es un prototipo. Conectar solo simula una VPN y no protege el tráfico.
+Опишіть проблему в чаті, де створено прототип. Звідси нічого не надсилається.|Опишите проблему в чате, где создан прототип. Отсюда ничего не отправляется.|Describe the problem in the chat where this was made. Nothing is sent from here.|Opisz problem w czacie, gdzie powstał prototyp. Stąd nic nie jest wysyłane.|Beschreibe das Problem im Chat, in dem der Prototyp entstand. Von hier wird nichts gesendet.|Describe el problema en el chat donde se creó. Desde aquí no se envía nada.
+Реальних з’єднань немає, тому журнал порожній.|Реальных соединений нет, поэтому журнал пуст.|There are no real connections, so the log is empty.|Brak prawdziwych połączeń, więc dziennik jest pusty.|Keine echten Verbindungen, daher ist das Protokoll leer.|No hay conexiones reales, así que el registro está vacío.
+Мова|Язык|Language|Język|Sprache|Idioma
+Авто|Авто|Auto|Auto|Automatisch|Automático
+Без реклами і стеження|Без рекламы и слежки|No ads or tracking|Bez reklam i śledzenia|Ohne Werbung und Tracking|Sin anuncios ni rastreo
+Швидке з'єднання|Быстрое соединение|Fast connection|Szybkie połączenie|Schnelle Verbindung|Conexión rápida
+60+ країн світу|60+ стран мира|60+ countries worldwide|60+ krajów świata|60+ Länder weltweit|Más de 60 países
+Пріоритетна підтримка|Приоритетная поддержка|Priority support|Priorytetowe wsparcie|Bevorzugter Support|Soporte prioritario
+Сьогодні: безплатно|Сегодня: бесплатно|Today: free|Dziś: za darmo|Heute: kostenlos|Hoy: gratis
+Повний доступ до всіх функцій|Полный доступ ко всем функциям|Full access to all features|Pełny dostęp do funkcji|Voller Zugriff auf alles|Acceso completo a todo
+День 2: нагадування|День 2: напоминание|Day 2: reminder|Dzień 2: przypomnienie|Tag 2: Erinnerung|Día 2: recordatorio
+Пробний період скоро закінчиться|Пробный период скоро закончится|Your trial ends soon|Okres próbny wkrótce się skończy|Die Testphase endet bald|La prueba termina pronto
+Після 3 днів: оплата|После 3 дней: оплата|After 3 days: payment|Po 3 dniach: płatność|Nach 3 Tagen: Zahlung|Tras 3 días: pago
+Скасувати можна будь-коли|Отменить можно в любое время|Cancel anytime|Anuluj w dowolnej chwili|Jederzeit kündbar|Cancela cuando quieras
+місяць|месяц|month|miesiąc|Monat|mes
+Спробувати 3 дні безплатно|Попробовать 3 дня бесплатно|Try 3 days free|Wypróbuj 3 dni za darmo|3 Tage gratis testen|Probar 3 días gratis
+Далі|Затем|Then|Potem|Danach|Después
+Продовжити безплатно|Продолжить бесплатно|Continue for free|Kontynuuj za darmo|Kostenlos fortfahren|Seguir gratis
+Вимкнути Plus (демо)|Отключить Plus (демо)|Turn off Plus (demo)|Wyłącz Plus (demo)|Plus deaktivieren (Demo)|Desactivar Plus (demo)
+Прив'язка картки|Привязка карты|Link a card|Dodaj kartę|Karte verknüpfen|Vincular tarjeta
+Щоб почати 3 безплатні дні, спочатку прив'яжіть картку.|Чтобы начать 3 бесплатных дня, сначала привяжите карту.|To start the 3 free days, link a card first.|Aby zacząć 3 darmowe dni, najpierw dodaj kartę.|Verknüpfe zuerst eine Karte, um die 3 Gratistage zu starten.|Para empezar los 3 días gratis, vincula primero una tarjeta.
+Прив'язати демо-картку|Привязать демо-карту|Link a demo card|Dodaj kartę demo|Demo-Karte verknüpfen|Vincular tarjeta demo
+Демо-картка прив'язана|Демо-карта привязана|Demo card linked|Karta demo dodana|Demo-Karte verknüpft|Tarjeta demo vinculada
+Справжні дані картки не потрібні|Настоящие данные карты не нужны|No real card details are needed|Prawdziwe dane karty nie są potrzebne|Keine echten Kartendaten nötig|No se necesitan datos reales
+Перше списання|Первое списание|First charge|Pierwsza opłata|Erste Abbuchung|Primer cobro
+Підписка поновлюється щомісяця, доки ви її не скасуєте.|Подписка продлевается каждый месяц, пока вы её не отмените.|The subscription renews monthly until you cancel.|Subskrypcja odnawia się co miesiąc, aż ją anulujesz.|Das Abo verlängert sich monatlich bis zur Kündigung.|La suscripción se renueva cada mes hasta que la canceles.
+Почати 3 безплатні дні|Начать 3 бесплатных дня|Start 3 free days|Rozpocznij 3 darmowe dni|3 Gratistage starten|Empezar 3 días gratis
+Назад|Назад|Back|Wstecz|Zurück|Atrás
+Оплата через Google Play|Оплата через Google Play|Payment via Google Play|Płatność przez Google Play|Zahlung über Google Play|Pago con Google Play
+Підписка поки недоступна|Подписка пока недоступна|Subscription is not available yet|Subskrypcja jeszcze niedostępna|Abo noch nicht verfügbar|Suscripción aún no disponible
+Оформити підписку|Оформить подписку|Subscribe|Subskrybuj|Abonnieren|Suscribirse
+Керувати підпискою|Управлять подпиской|Manage subscription|Zarządzaj subskrypcją|Abo verwalten|Gestionar suscripción
+Сервери|Серверы|Servers|Serwery|Server|Servidores
+Підключено|Подключено|Connected|Połączono|Verbunden|Conectado
+Жоден сервер не відповів. Спробуйте ще раз.|Ни один сервер не ответил. Попробуйте ещё раз.|No server responded. Try again.|Żaden serwer nie odpowiedział. Spróbuj ponownie.|Kein Server hat geantwortet. Erneut versuchen.|Ningún servidor respondió. Inténtalo de nuevo.
+Серверів поки немає.|Серверов пока нет.|No servers yet.|Brak serwerów.|Noch keine Server.|Aún no hay servidores.
+Оновити список|Обновить список|Refresh list|Odśwież listę|Liste aktualisieren|Actualizar lista
+Автовибір сервера|Автовыбор сервера|Automatic server choice|Automatyczny wybór serwera|Automatische Serverwahl|Elección automática
+Постійний VPN і Kill Switch|Постоянный VPN и Kill Switch|Always-on VPN and Kill Switch|Stały VPN i Kill Switch|Durchgehendes VPN und Kill Switch|VPN siempre activa y Kill Switch
+Налаштовується в Android|Настраивается в Android|Set up in Android settings|Ustawiane w Androidzie|In Android einzurichten|Se configura en Android`.split('\n').map(l=>{const a=l.split('|');return[a[0],a]}));
+function detect(){for(const l of navigator.languages||[navigator.language||'']){const c=l.slice(0,2);if(LANGS[c])return c}
+const z=Intl.DateTimeFormat().resolvedOptions().timeZone||'';return /Kyiv|Kiev/.test(z)?'uk':/Warsaw/.test(z)?'pl':/Berlin|Vienna/.test(z)?'de':/Madrid/.test(z)?'es':'en'}
+let L,dn;const T=k=>DICT[k]?DICT[k][KEYS.indexOf(L)]:k;
+function setLang(){L=LANGS[S.lang]?S.lang:detect();document.documentElement.lang=L;try{dn=new Intl.DisplayNames([L],{type:'region'})}catch(e){}}
+setLang();
+const name=c=>c?(dn?dn.of(c):c):T('Найшвидша країна');
+const flag=c=>c?String.fromCodePoint(...[...c].map(x=>127397+x.charCodeAt())):'⚡';
+const C='AU AT AZ AL DZ AR BE BG BR GB VN GR GE DK EG IL IN ID IE IS ES IT KZ CA CY CO KR CR LV LT LU MY MX MD NL DE NZ NO AE PE PL PT RO RS SG SK SI US TH TW TR HU UA FI FR HR CZ CL CH SE EE ZA JP HK'.split(' ');
+const free='US NL JP CA CH NO PL RO SG MX'.split(' ');
+const sets={all:C,core:C.filter((c,i)=>i%2==0),p2p:C.filter(c=>!['HK','VN','EG'].includes(c)),tor:['HK','DE','US','FR','CH','SE']};
+const P='<span class="plus">PLUS</span>';
+const row=(act,icon,title,sub='',end='›',arg='')=>`<button class="row" data-a="${act}" data-v="${arg}"><span class="ico">${icon}</span><span class="m">${T(title)}<small>${T(sub)}</small></span>${end}</button>`;
+const sw=k=>`<span class="sw ${S.sw[k]?'on':''}"></span>`;
+const lock=(k,icon,title,sub)=>row(S.plus?'sw':'pay',icon,title,sub,S.plus?sw(k):P,k);
+
+const views={
+home(){const on=state=='on',w=state=='wait';return `<div class="hero"><p class="demo">${T('ДЕМО · трафік не шифрується')}</p>
+<h1>${T(on?"Демо: з'єднано":w?"З'єднання…":'Не підключено')}</h1><p class="mut">${on?`${flag(S.conn)} ${name(S.conn)} · ${T('умовна IP')} 203.0.113.24`:T('Натисніть на коло, щоб спробувати')}</p>
+<button class="orb ${on?'on':w?'wait':''}" data-a="toggle" aria-label="З'єднатися"><svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v9M6.3 6.8a8 8 0 1 0 11.4 0"/></svg></button><p id="time" class="mut"></p></div>
+<div class="card"><b>⚡ ${T('Найшвидший безплатний сервер')}</b><span class="mut">${T('Автоматично з')} ${free.slice(0,3).map(flag).join(' ')} +7</span><button class="btn" data-a="toggle">${T(on||w?"Від'єднатися":"З'єднатися")}</button></div>
+${S.plus?'':row('pay','✨','Krypton Plus','Усі країни та функції')}`},
+countries(){const list=sets[S.filter].filter(c=>name(c).toLowerCase().includes(q.toLowerCase()));
+return `<h1>${T('Країни')}</h1><div class="chips">${[['all',T('Всі')],['core','🔐 Secure Core'],['p2p','⇄ P2P'],['tor','🧅 Tor']].map(([k,t])=>`<button class="${S.filter==k?'on':''}" data-a="filter" data-v="${k}">${t}</button>`).join('')}</div>
+<input class="field" id="q" placeholder="${T('Пошук країни')}" value="${esc(q)}"><div class="card">${T({all:'Безплатно доступні 10 країн, решта в Plus.',core:'Подвійний маршрут через два сервери.',p2p:'Сервери для обміну файлами.',tor:'Вихід у мережу Tor через VPN.'}[S.filter])}</div>
+<div id="list">${countryRows(list)}</div>`},
+profiles(){return `<h1>${T('Профілі')}</h1>${S.profiles.map((p,i)=>row('profile',p.i,esc(p.n),`${flag(p.c)} ${name(p.c)}`,'⋯',i)).join('')||`<p class="mut">${T('Профілів ще немає.')}</p>`}<button class="btn" data-a="edit" data-v="-1">${T('Створити профіль')}</button>`},
+settings(){return `<h1>${T('Налаштування')}</h1><div class="card"><b>${T('Обліковий запис')}</b><span class="mut">${T('Гість')} · ${S.plus?'Plus (демо)':'Free'}</span><button class="btn" data-a="info" data-v="account">${T('Зареєструватися / увійти')}</button></div>
+${S.plus?(window.Native?row('manage','✨','Керувати підпискою'):row('noplus','✨','Вимкнути Plus (демо)')):row('pay','✨','Krypton Plus')}<h3>${T('Функції')}</h3>${lock('shield','🛡️','NetShield','Блокує рекламу, трекери, шкідливі сайти')}
+${row(S.plus?'split':'pay','🔀','Роздільне тунелювання',S.split,S.plus?'›':P)}
+${row('sw','🧯','Kill Switch','Блокує інтернет, якщо VPN обірвався',sw('kill'),'kill')}
+<h3>${T("З'єднання")}</h3>${row('sw','🔖',"Автоз'єднання",'Під час запуску застосунку',sw('auto'),'auto')}
+${row('proto','🗄️','Протокол',S.proto)}${lock('accel','🚀','VPN Accelerator','Пришвидшує з’єднання')}${row('adv','🎚️','Додаткові налаштування')}
+<h3>${T('Загальні')}</h3>${row('sw','🔔','Сповіщення','Про стан з’єднання',sw('notif'),'notif')}${row('theme','🌗','Тема',S.theme=='dark'?'Темна':'Світла')}
+${row('info','🔳','Піктограма програми','','›','icon')}${row('info','📱','Віджет','','›','widget')}
+<h3>${T('Підтримка')}</h3>${row('info','🛟','Центр підтримки','','›','help')}${row('info','🐞','Повідомити про проблему','','›','bug')}${row('info','⌨️','Журнали налагодження','','›','logs')}`}
+};
+const countryRows=l=>l.map(c=>{const ok=S.plus||(free.includes(c)&&S.filter=='all');return row(ok?'go':'pay',flag(c),name(c),'',ok?'›':P,c)}).join('')||`<p class="mut">${T('Нічого не знайдено.')}</p>`;
+const adv=()=>`<h1>${T('Додатково')}</h1>${row('sw','🛰️','Альтернативна маршрутизація','Якщо мережа блокує сервіс',sw('alt'),'alt')}
+${lock('lan','🖨️','LAN-з’єднання','Принтери та колонки в локальній мережі')}
+${row(S.plus?'nat':'pay','🔁','NAT Type',S.nat,S.plus?'›':P)}
+${row(S.plus?'dns':'pay','🌐','Власна DNS',esc(S.dns)||'Вимкнено',S.plus?'›':P)}
+${row('sw','6️⃣','Підтримка IPv6','Трафік IPv6 через VPN',sw('ipv6'),'ipv6')}`;
+const close=()=>`<button class="btn ghost" data-a="close">${T('Закрити')}</button>`;
+let sheetFn=null;
+const open=fn=>{sheetFn=fn;$('#box').innerHTML=fn();$('#sheet').style.display='flex'};
+const shut=()=>{sheetFn=null;$('#sheet').classList.remove('full');$('#sheet').style.display='none'};
+const choose=(title,opts,key)=>open(()=>`<h1>${T(title)}</h1>${opts.map(o=>row('set',S[key]==o?'●':'○',o,'','',key+'|'+o)).join('')}${close()}`);
+
+// приблизні курси за 1 USD, грудень 2026
+const RATES={USD:1,UAH:44.96,EUR:.936,PLN:4.14,GBP:.783,CHF:.865,CZK:22.9,KZT:458,UZS:12106,BYN:3.3,MDL:18,GEL:2.75,AMD:390,AZN:1.7,KGS:87,TRY:42,ILS:3.3,CAD:1.4,AUD:1.5,NZD:1.75,JPY:162,CNY:7.1,INR:89,BRL:5.4,MXN:18.3,SEK:10.5,NOK:10.4,DKK:6.99,RON:4.75,HUF:360,AED:3.67,KRW:1450};
+const CUR={UA:'UAH',PL:'PLN',GB:'GBP',CH:'CHF',CZ:'CZK',KZ:'KZT',UZ:'UZS',BY:'BYN',MD:'MDL',GE:'GEL',AM:'AMD',AZ:'AZN',KG:'KGS',TR:'TRY',IL:'ILS',CA:'CAD',AU:'AUD',NZ:'NZD',JP:'JPY',CN:'CNY',IN:'INR',BR:'BRL',MX:'MXN',SE:'SEK',NO:'NOK',DK:'DKK',RO:'RON',HU:'HUF',AE:'AED',KR:'KRW'};
+'DE FR ES IT NL BE AT PT IE FI GR SK SI EE LV LT LU CY MT HR BG'.split(' ').forEach(c=>CUR[c]='EUR');
+const ZONES={Kyiv:'UA',Kiev:'UA',Warsaw:'PL',London:'GB',Zurich:'CH',Prague:'CZ',Almaty:'KZ',Aqtobe:'KZ',Tashkent:'UZ',Minsk:'BY',Chisinau:'MD',Tbilisi:'GE',Yerevan:'AM',Baku:'AZ',Bishkek:'KG',Istanbul:'TR',Jerusalem:'IL',Toronto:'CA',Vancouver:'CA',Sydney:'AU',Melbourne:'AU',Auckland:'NZ',Tokyo:'JP',Shanghai:'CN',Kolkata:'IN',Calcutta:'IN',Sao_Paulo:'BR',Mexico_City:'MX',Stockholm:'SE',Oslo:'NO',Copenhagen:'DK',Bucharest:'RO',Budapest:'HU',Dubai:'AE',Seoul:'KR',Berlin:'DE',Paris:'FR',Madrid:'ES',Rome:'IT',Amsterdam:'NL',Brussels:'BE',Vienna:'AT',Lisbon:'PT',Dublin:'IE',Helsinki:'FI',Athens:'GR',Bratislava:'SK',Ljubljana:'SI',Tallinn:'EE',Riga:'LV',Vilnius:'LT',Sofia:'BG',Zagreb:'HR',New_York:'US',Chicago:'US',Denver:'US',Los_Angeles:'US'};
+function price(){const zone=(Intl.DateTimeFormat().resolvedOptions().timeZone||'').split('/').pop();
+const region=ZONES[zone]||(navigator.language||'').split('-')[1]||'US',cur=CUR[region]||'USD',v=6*RATES[cur];
+return new Intl.NumberFormat(L,{style:'currency',currency:cur,maximumFractionDigits:v<100?2:0,minimumFractionDigits:v<100?2:0}).format(v)}
+const step=(i,t,d)=>`<div class="row"><span class="ico">${i}</span><span class="m">${t}<small>${d}</small></span></div>`;
+const paywall=()=>`<p class="demo">${T('Демо: оплата не проводиться')}</p><div class="hero"><div><svg width="96" height="96" class="logo" aria-label="Krypton VPN" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108"><rect width="108" height="108" rx="26" fill="#0b0d24"/><path d="M54 18 85 36v36L54 90 23 72V36z" fill="#2a0f5c" stroke="#a855f7" stroke-width="3" stroke-linejoin="round"/><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M42 36v36M68 36 44 55M52 49l17 23" stroke="#a855f7" stroke-width="13" opacity=".45"/><path d="M42 36v36M68 36 44 55M52 49l17 23" stroke="#f5ecff" stroke-width="7"/></g></svg></div><h1>${T('Krypton Plus')}</h1></div>
+${[['🚫','Без реклами і стеження'],['⚡',"Швидке з'єднання"],['🌍','60+ країн світу'],['🎧','Пріоритетна підтримка']].map(([i,t])=>`<p class="perk">${i} ${T(t)}</p>`).join('')}
+<div class="card">${step('🔓',T('Сьогодні: безплатно'),T('Повний доступ до всіх функцій'))}${step('🔔',T('День 2: нагадування'),T('Пробний період скоро закінчиться'))}${step('💳',`${T('Після 3 днів: оплата')} ${price()}`,T('Скасувати можна будь-коли'))}</div>
+<div class="foot"><button class="btn" data-a="trial">${T('Спробувати 3 дні безплатно')}</button><p class="price">${T('Далі')} <b>${price()}</b> / ${T('місяць')}</p><button class="skip" data-a="close">${T('Продовжити безплатно')}</button></div>`;
+let card=false;
+const cardStep=()=>{const d=new Date(Date.now()+3*864e5).toLocaleDateString(L,{day:'numeric',month:'long',year:'numeric'});
+return `<p class="demo">${T('Демо: оплата не проводиться')}</p><h1>${T('Прив\'язка картки')}</h1><p>${T("Щоб почати 3 безплатні дні, спочатку прив'яжіть картку.")}</p>
+<div class="card">${card?step('✅',T("Демо-картка прив'язана"),'•••• 0000'):step('💳',T("Прив'язати демо-картку"),T('Справжні дані картки не потрібні'))}${card?'':`<button class="btn ghost" data-a="bind">${T("Прив'язати демо-картку")}</button>`}</div>
+<div class="card">${step('📅',`${T('Перше списання')}: ${d}`,`${price()} / ${T('місяць')}`)}<p class="mut">${T('Підписка поновлюється щомісяця, доки ви її не скасуєте.')} ${T('Скасувати можна будь-коли')}.</p></div>
+<button class="btn" data-a="plus" ${card?'':'disabled'}>${T('Почати 3 безплатні дні')}</button><button class="skip" data-a="pay">${T('Назад')}</button><button class="skip" data-a="close">${T('Продовжити безплатно')}</button>`};
+const N=window.Native;let bill={plus:false,price:'',trial:false,canBuy:false};
+if(N){S.plus=false;window.onBilling=b=>{bill=b;S.plus=b.plus;if(b.plus&&$('#sheet').classList.contains('full'))shut();render()}}
+const nativePay=()=>`<p class="demo">${T('Оплата через Google Play')}</p><div class="hero"><div><svg width="96" height="96" class="logo" aria-label="Krypton VPN" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108"><rect width="108" height="108" rx="26" fill="#0b0d24"/><path d="M54 18 85 36v36L54 90 23 72V36z" fill="#2a0f5c" stroke="#a855f7" stroke-width="3" stroke-linejoin="round"/><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M42 36v36M68 36 44 55M52 49l17 23" stroke="#a855f7" stroke-width="13" opacity=".45"/><path d="M42 36v36M68 36 44 55M52 49l17 23" stroke="#f5ecff" stroke-width="7"/></g></svg></div><h1>${T('Krypton Plus')}</h1></div>
+<p class="perk">🌍 ${T('Усі країни та функції')}</p>
+<div class="card">${bill.price?(bill.trial?step('🔓',T('Сьогодні: безплатно'),T('Повний доступ до всіх функцій'))+step('💳',`${T('Після 3 днів: оплата')} ${bill.price}`,T('Скасувати можна будь-коли')):step('💳',`${bill.price} / ${T('місяць')}`,T('Скасувати можна будь-коли')))+`<p class="mut">${T('Підписка поновлюється щомісяця, доки ви її не скасуєте.')}</p>`:T('Підписка поки недоступна')}</div>
+<div class="foot"><button class="btn" data-a="buy" ${bill.canBuy?'':'disabled'}>${T(!bill.canBuy?'Підписка поки недоступна':bill.trial?'Спробувати 3 дні безплатно':'Оформити підписку')}</button><button class="skip" data-a="close">${T('Продовжити безплатно')}</button></div>`;
+const showPay=()=>{open(N?nativePay:paywall);$('#sheet').classList.add('full');$('#box').scrollTop=0};
+function render(){
+document.documentElement.dataset.t=S.theme;
+$('#app').innerHTML=`<div class="top"><span class="brand"><svg width="30" height="30" class="logo" aria-label="Krypton VPN" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108"><rect width="108" height="108" rx="26" fill="#0b0d24"/><path d="M54 18 85 36v36L54 90 23 72V36z" fill="#2a0f5c" stroke="#a855f7" stroke-width="3" stroke-linejoin="round"/><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M42 36v36M68 36 44 55M52 49l17 23" stroke="#a855f7" stroke-width="13" opacity=".45"/><path d="M42 36v36M68 36 44 55M52 49l17 23" stroke="#f5ecff" stroke-width="7"/></g></svg> Krypton VPN</span><button data-a="lang" aria-label="${T('Мова')}">🌐 ${L.toUpperCase()}</button></div>`+views[S.tab]();
+$('#nav').innerHTML=[['home','⌂','Домівка'],['countries','◍','Країни'],...(window.Native?[]:[['profiles','▤','Профілі']]),['settings','⚙','Налаштування']].map(([k,i,t])=>`<button class="${S.tab==k?'on':''}" data-a="tab" data-v="${k}"><b>${i}</b>${T(t)}</button>`).join('');
+if(sheetFn)$('#box').innerHTML=sheetFn();
+tick();save()}
+function tick(){const e=$('#time');if(!e||state!='on')return;const s=(Date.now()-started)/1000|0;e.textContent=T('Тривалість')+' '+[s/3600,s/60%60,s%60].map(n=>String(n|0).padStart(2,'0')).join(':')}
+setInterval(tick,1000);
+function connect(c){clearTimeout(timer);S.conn=c||free[Math.random()*free.length|0];S.tab='home';state='wait';shut();render();timer=setTimeout(()=>{state='on';started=Date.now();render()},1400)}
+const info={account:['Обліковий запис','У прототипі реєстрації немає: паролі та пошта не збираються.'],icon:['Піктограма','Вибір піктограми з’явиться у версії для Android.'],widget:['Віджет','Віджет на екрані доступний лише в нативному застосунку.'],help:['Підтримка','Це прототип. Кнопка з’єднання лише імітує VPN і не захищає трафік.'],bug:['Повідомити про проблему','Опишіть проблему в чаті, де створено прототип. Звідси нічого не надсилається.'],logs:['Журнали','Реальних з’єднань немає, тому журнал порожній.']};
+
+function editor(i){const p=S.profiles[i]||{i:'⭐',n:'',c:'',p:'Stealth',shield:true};
+sheetFn=null;$('#sheet').style.display='flex';
+const opt=(v,t,cur)=>`<option value="${v}" ${v==cur?'selected':''}>${t}</option>`;
+$('#box').innerHTML=`<h1>${T(i<0?'Новий профіль':'Редагування')}</h1><input class="field" id="pn" placeholder="${T('Назва')}" maxlength="30" value="${T(esc(p.n))}">
+<select class="field" id="pc">${opt('','⚡ Найшвидша країна',p.c)}${C.map(c=>opt(c,flag(c)+' '+name(c),p.c)).join('')}</select>
+<select class="field" id="pp">${['Smart (авто)','WireGuard','OpenVPN','Stealth'].map(x=>opt(x,T(x),p.p)).join('')}</select>
+<button class="btn" data-a="savep" data-v="${i}">${T('Зберегти')}</button>${close()}`}
+
+document.addEventListener('click',e=>{
+if(e.target.id=='sheet')return shut();
+const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,v=b.dataset.v;
+if(a=='tab'){S.tab=v;q='';scrollTo(0,0)}
+else if(a=='toggle'){if(state=='off')return connect('');clearTimeout(timer);state='off'}
+else if(a=='filter')S.filter=v;
+else if(a=='go')return connect(v);
+else if(a=='sw')S.sw[v]=!S.sw[v];
+else if(a=='theme')S.theme=S.theme=='dark'?'light':'dark';
+else if(a=='close')return shut();
+else if(a=='lang')return open(()=>`<h1>${T('Мова')}</h1>${[['',T('Авто')],...Object.entries(LANGS)].map(([k,t])=>row('setlang',(S.lang||'')==k?'●':'○',t,'','',k)).join('')}${close()}`);
+else if(a=='setlang'){S.lang=v;setLang();shut()}
+else if(a=='adv')return open(()=>adv()+close());
+else if(a=='proto')return choose('Протокол',['Smart (авто)','WireGuard','OpenVPN','Stealth'],'proto');
+else if(a=='nat')return choose('NAT Type',['Тип 2','Тип 3'],'nat');
+else if(a=='split')return choose('Тунелювання',['Вимкнено','Лише вибрані програми','Усі, крім вибраних'],'split');
+else if(a=='set'){const [k,o]=v.split('|');S[k]=o;shut()}
+else if(a=='dns')return open(()=>`<h1>${T('Власна DNS')}</h1><input class="field" id="dn" inputmode="decimal" placeholder="${T('напр.')} 9.9.9.9" value="${esc(S.dns)}"><button class="btn" data-a="savedns">${T('Зберегти')}</button>${close()}`);
+else if(a=='savedns'){S.dns=$('#dn').value.trim();shut()}
+else if(a=='info')return open(()=>`<h1>${T(info[v][0])}</h1><p>${T(info[v][1])}</p>${close()}`);
+else if(a=='pay')return showPay();
+else if(a=='buy'){N.buy();return}
+else if(a=='manage'){N.manage();return}
+else if(a=='trial'){open(cardStep);$('#box').scrollTop=0;return}
+else if(a=='bind'){card=true;return open(cardStep)}
+else if(a=='noplus'){S.plus=false;card=false;render();return showPay()}
+else if(a=='plus'){if(!card)return;S.plus=true;shut()}
+else if(a=='profile'){const p=S.profiles[v];return open(()=>`<h1>${p.i} ${T(esc(p.n))}</h1><p class="mut">${flag(p.c)} ${name(p.c)} · ${T(p.p)}</p><button class="btn" data-a="usep" data-v="${v}">${T("З'єднатися")}</button>${row('edit','✏️','Редагувати','','',v)}${row('dup','📄','Дублювати','','',v)}${row('del','🗑️','Видалити','','',v)}${close()}`)}
+else if(a=='usep')return connect(S.profiles[v].c);
+else if(a=='edit')return editor(+v);
+else if(a=='dup'){S.profiles.push({...S.profiles[v],n:T(S.profiles[v].n)+' '+T('(копія)')});shut()}
+else if(a=='del'){S.profiles.splice(v,1);shut()}
+else if(a=='savep'){const p={i:'⭐',shield:true,...S.profiles[v],n:(x=>x==T(S.profiles[v]?.n)?S.profiles[v].n:x||T('Мій профіль'))($('#pn').value.trim()),c:$('#pc').value,p:$('#pp').value};+v<0?S.profiles.push(p):S.profiles[v]=p;shut()}
+render()});
+document.addEventListener('input',e=>{if(e.target.id=='q'){q=e.target.value;$('#list').innerHTML=countryRows(sets[S.filter].filter(c=>name(c).toLowerCase().includes(q.toLowerCase())))}});
+if(N){
+let servers=[],vpn={state:'off',id:'',failed:false};
+window.onServers=l=>{servers=l;render()};
+window.onVpn=(st,id,failed)=>{if(st=='on'&&state!='on')started=Date.now();state=st;vpn={state:st,id,failed};render()};
+const srv=s=>row(s.plus&&!S.plus?'pay':'nconnect',flag(s.country),esc(s.name),name(s.country),vpn.id==s.id?'●':s.plus?P:'›',s.id);
+views.home=()=>{const on=state=='on',w=state=='wait',cur=servers.find(s=>s.id==vpn.id);return `<div class="hero"><h1>${T(on?'Підключено':w?"З'єднання…":'Не підключено')}</h1>
+<p class="mut">${cur?flag(cur.country)+' '+esc(cur.name):vpn.failed?T('Жоден сервер не відповів. Спробуйте ще раз.'):T('Автовибір сервера')}</p>
+<button class="orb ${on?'on':w?'wait':''}" data-a="ntoggle" aria-label="${T("З'єднатися")}"><svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3v9M6.3 6.8a8 8 0 1 0 11.4 0"/></svg></button><p id="time" class="mut"></p></div>
+<button class="btn" data-a="ntoggle">${T(on||w?"Від'єднатися":"З'єднатися")}</button>${S.plus?'':row('pay','✨','Krypton Plus','Усі країни та функції')}`};
+views.countries=()=>`<h1>${T('Сервери')}</h1>${servers.map(srv).join('')||`<p class="mut">${T('Серверів поки немає.')}</p>`}<button class="btn ghost" data-a="nrefresh">${T('Оновити список')}</button>`;
+views.settings=()=>`<h1>${T('Налаштування')}</h1>${row('nvpn','🧯','Постійний VPN і Kill Switch','Налаштовується в Android')}${row('theme','🌗','Тема',S.theme=='dark'?'Темна':'Світла')}${S.plus?row('manage','✨','Керувати підпискою'):row('pay','✨','Krypton Plus')}`;
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a;
+if(a=='ntoggle')state=='off'?N.connect(''):N.disconnect();
+else if(a=='nconnect'){S.tab='home';N.connect(b.dataset.v);render()}
+else if(a=='nrefresh')N.refresh();
+else if(a=='nvpn')N.vpnSettings()});
+if(S.tab=='profiles')S.tab='home';
+}
+render();
+if(!S.plus)showPay();
+</script>
+</body>
+</html>

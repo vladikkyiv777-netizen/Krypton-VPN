@@ -1,0 +1,48 @@
+# Свой сервер за 4 шага (VPS с Ubuntu, домен для админки)
+
+## 1. Xray с VLESS + Reality
+    bash -c "$(curl -L https://github.com/XTLS/Xray-install/raw/main/install-release.sh)" @ install
+    xray uuid            # UUID клиента
+    xray x25519          # приватный и публичный (Password) ключи
+    openssl rand -hex 8  # shortId
+
+`/usr/local/etc/xray/config.json` (подставьте свои значения):
+
+    {"inbounds":[{"listen":"0.0.0.0","port":443,"protocol":"vless",
+      "settings":{"clients":[{"id":"UUID","flow":"xtls-rprx-vision"}],"decryption":"none"},
+      "streamSettings":{"network":"tcp","security":"reality","realitySettings":{
+        "target":"www.example.com:443","serverNames":["www.example.com"],
+        "privateKey":"ПРИВАТНЫЙ","shortIds":["SHORTID"]}}}],
+     "outbounds":[{"protocol":"freedom"}]}
+
+    systemctl restart xray
+
+Ссылка для админки:
+
+    vless://UUID@IP_СЕРВЕРА:443?type=tcp&security=reality&flow=xtls-rprx-vision&sni=www.example.com&fp=chrome&pbk=ПУБЛИЧНЫЙ&sid=SHORTID
+
+## 2. Админка
+Порт 443 занят Xray, поэтому админку лучше держать на другом VPS (или открыть на порту 8443).
+
+    ADMIN_PASSWORD='длинный-пароль' DB_FILE=/var/lib/kokon.json python3 server.py
+
+## 3. HTTPS
+Установите Caddy, `/etc/caddy/Caddyfile`:
+
+    vpn.ваш-домен.com {
+        reverse_proxy 127.0.0.1:8080
+    }
+
+Админка: `https://vpn.ваш-домен.com/admin`, логин `admin`.
+
+## 4. Приложение
+Впишите `https://vpn.ваш-домен.com/api/servers` в `API_URLS` в `app/build.gradle.kts` и соберите APK.
+
+## Белые списки
+Если мобильный интернет пропускает только разрешённые адреса, ни один протокол сам это не обходит.
+Подключение пройдёт, только если IP вашего сервера (и SNI) входит в разрешённые у этого оператора.
+Добавьте в админке несколько серверов у разных провайдеров: приложение переберёт их по очереди.
+
+## Безопасность
+Список `/api/servers` открыт: кто знает адрес, увидит ссылки, включая Plus. Для платной службы
+нужны проверка покупки на сервере и отдельный UUID каждому пользователю.

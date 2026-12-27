@@ -1,0 +1,91 @@
+package com.kokon.vpn
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.Intent
+import android.net.VpnService
+import android.provider.Settings
+import android.net.Uri
+import android.os.Bundle
+import android.webkit.JavascriptInterface
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import org.json.JSONObject
+
+class MainActivity : Activity() {
+    private lateinit var web: WebView
+    private lateinit var billing: Billing
+    private var last: Billing.State? = null
+    private var loaded = false
+    private var pending: List<String> = emptyList()
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        web = WebView(this)
+        web.fitsSystemWindows = true
+        web.settings.javaScriptEnabled = true
+        web.settings.domStorageEnabled = true
+        web.addJavascriptInterface(Bridge(), "Native")
+        web.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView, url: String) { loaded = true; send(); sendServers(); sendVpn(); reload() }
+            // Никаких внешних страниц: мост доступен только нашему локальному экрану.
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
+        }
+        billing = Billing(this) { last = it; send() }
+        setContentView(web)
+        web.loadUrl("file:///android_asset/index.html")
+        billing.start()
+        VpnTunnel.listener = { runOnUiThread { sendVpn() } }
+        if (android.os.Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 2)
+    }
+
+    private fun send() {
+        val s = last ?: return
+        if (!loaded) return
+        val json = JSONObject().put("plus", s.plus).put("price", s.price)
+            .put("trial", s.trial).put("canBuy", s.canBuy)
+        web.evaluateJavascript("window.onBilling($json)", null)
+    }
+
+    private fun js(code: String) { if (loaded) web.evaluateJavascript(code, null) }
+    private fun sendServers() = js("window.onServers(${Servers.publicJson(this)})")
+    private fun sendVpn() = js("window.onVpn('${VpnTunnel.state}',${JSONObject.quote(VpnTunnel.serverId)},${VpnTunnel.lastFailed})")
+    private fun reload() = Thread { Servers.refresh(applicationContext); runOnUiThread { if (!isDestroyed) sendServers() } }.start()
+
+    private fun startTunnel() =
+        startForegroundService(Intent(this, VpnTunnel::class.java).putExtra(VpnTunnel.IDS, pending.toTypedArray()))
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == 1) { if (resultCode == RESULT_OK) startTunnel() else sendVpn() }
+    }
+
+    override fun onResume() { super.onResume(); billing.refresh() }
+    override fun onDestroy() { VpnTunnel.listener = null; billing.close(); web.destroy(); super.onDestroy() }
+
+    inner class Bridge {
+        /** id пустой: перебрать все доступные серверы. */
+        @JavascriptInterface fun connect(id: String) = runOnUiThread {
+            val plus = last?.plus == true
+            // Пока покупки закрыты (VPN_READY=false), Plus-серверы доступны только в отладочной сборке.
+            val usable = Servers.all(this@MainActivity).filter { plus || !it.plus || BuildConfig.DEBUG }
+            val first = usable.filter { it.id == id }
+            pending = (first + usable.filter { it.id != id }).map { it.id }
+            if (pending.isEmpty()) return@runOnUiThread
+            Servers.saveIds(this@MainActivity, pending)
+            val ask = VpnService.prepare(this@MainActivity)
+            if (ask != null) startActivityForResult(ask, 1) else startTunnel()
+        }
+        @JavascriptInterface fun disconnect() = runOnUiThread {
+            startService(Intent(this@MainActivity, VpnTunnel::class.java).setAction(VpnTunnel.STOP))
+        }
+        @JavascriptInterface fun vpnSettings() = runOnUiThread { startActivity(Intent(Settings.ACTION_VPN_SETTINGS)) }
+        @JavascriptInterface fun refresh() = runOnUiThread { reload() }
+        @JavascriptInterface fun buy() = runOnUiThread { billing.buy() }
+        @JavascriptInterface fun manage() = runOnUiThread {
+            val url = "https://play.google.com/store/account/subscriptions?sku=${Billing.PRODUCT_ID}&package=$packageName"
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        }
+    }
+}

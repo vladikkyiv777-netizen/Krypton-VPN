@@ -1,0 +1,39 @@
+package com.kokon.vpn
+
+import android.net.Uri
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Превращает ссылку vless:// из админки в конфигурацию Xray. */
+object XrayConfig {
+    private fun obj(vararg p: Pair<String, Any>) = JSONObject().apply { p.forEach { put(it.first, it.second) } }
+    private fun arr(vararg v: Any) = JSONArray().apply { v.forEach { put(it) } }
+
+    fun build(link: String): String {
+        val u = Uri.parse(link)
+        require(u.scheme == "vless" && !u.userInfo.isNullOrEmpty() && u.host != null && u.port > 0) { "bad link" }
+        fun q(k: String, d: String = "") = u.getQueryParameter(k) ?: d
+        val network = q("type", "tcp")
+        val security = q("security", "none")
+        require(security == "reality" || security == "tls") { "only reality or tls" }
+
+        val stream = obj("network" to network, "security" to security)
+        if (security == "reality") stream.put("realitySettings", obj(
+            "serverName" to q("sni"), "fingerprint" to q("fp", "chrome"),
+            "publicKey" to q("pbk"), "shortId" to q("sid"), "spiderX" to q("spx", "/")))
+        else stream.put("tlsSettings", obj("serverName" to q("sni", u.host!!), "fingerprint" to q("fp", "chrome")))
+        when (network) {
+            "ws" -> stream.put("wsSettings", obj("path" to q("path", "/"), "host" to q("host")))
+            "grpc" -> stream.put("grpcSettings", obj("serviceName" to q("serviceName")))
+            "xhttp" -> stream.put("xhttpSettings", obj("path" to q("path", "/"), "host" to q("host"), "mode" to q("mode", "auto")))
+        }
+        val user = obj("id" to u.userInfo!!, "encryption" to q("encryption", "none"), "flow" to q("flow"))
+        val proxy = obj("tag" to "proxy", "protocol" to "vless",
+            "settings" to obj("vnext" to arr(obj("address" to u.host!!.trim('[', ']'), "port" to u.port, "users" to arr(user)))),
+            "streamSettings" to stream)
+        val tun = obj("tag" to "tun", "protocol" to "tun",
+            "settings" to obj("name" to "xray0", "MTU" to 1500),
+            "sniffing" to obj("enabled" to true, "destOverride" to arr("http", "tls", "quic")))
+        return obj("log" to obj("loglevel" to "warning"), "inbounds" to arr(tun), "outbounds" to arr(proxy)).toString()
+    }
+}

@@ -1,0 +1,54 @@
+package com.kokon.vpn
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+
+data class Server(val id: String, val country: String, val name: String, val link: String, val plus: Boolean)
+
+/** Список из админки. Последний удачный ответ хранится на телефоне на случай блокировки API. */
+object Servers {
+    private fun prefs(c: Context) = c.getSharedPreferences("servers", Context.MODE_PRIVATE)
+
+    fun all(c: Context): List<Server> = parse(prefs(c).getString("json", "[]")!!)
+
+    private fun parse(text: String): List<Server> = JSONArray(text).let { a ->
+        (0 until a.length()).map { i ->
+            val o = a.getJSONObject(i)
+            Server(o.getString("id"), o.getString("country"), o.getString("name"), o.getString("link"), o.getBoolean("plus"))
+        }
+    }
+
+    /** Вызывать не из главного потока. */
+    fun refresh(c: Context): Boolean {
+        for (address in BuildConfig.API_URLS.split(",")) {
+            try {
+                val url = URL(address.trim())
+                require(url.protocol == "https")
+                val http = url.openConnection() as HttpURLConnection
+                http.connectTimeout = 8000
+                http.readTimeout = 8000
+                val text = http.inputStream.bufferedReader().use { it.readText() }
+                parse(text)
+                prefs(c).edit().putString("json", text).apply()
+                return true
+            } catch (e: Exception) { continue }
+        }
+        return false
+    }
+
+    /** Для интерфейса: без ссылок и ключей. */
+    fun publicJson(c: Context): String = JSONArray().also { out ->
+        all(c).forEach { out.put(JSONObject().put("id", it.id).put("country", it.country).put("name", it.name).put("plus", it.plus)) }
+    }.toString()
+
+    fun byIds(c: Context, ids: List<String>): List<Server> {
+        val map = all(c).associateBy { it.id }
+        return ids.mapNotNull { map[it] }
+    }
+
+    fun saveIds(c: Context, ids: List<String>) = prefs(c).edit().putString("last", ids.joinToString(",")).apply()
+    fun lastIds(c: Context): List<String> = prefs(c).getString("last", "")!!.split(",").filter { it.isNotEmpty() }
+}
