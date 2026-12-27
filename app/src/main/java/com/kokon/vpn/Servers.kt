@@ -49,6 +49,8 @@ object Servers {
                 val http = url.openConnection() as HttpURLConnection
                 http.connectTimeout = 8000
                 http.readTimeout = 8000
+                http.instanceFollowRedirects = false
+                Account.token(c)?.let { http.setRequestProperty("Authorization", "Bearer $it") }
                 val text = http.inputStream.bufferedReader().use { it.readText() }
                 parse(text)
                 prefs(c).edit().putString("json", text).apply()
@@ -63,6 +65,9 @@ object Servers {
         all(c).forEach { out.put(JSONObject().put("id", it.id).put("country", it.country).put("name", it.name).put("plus", it.plus)
             .put("p2p", it.p2p).put("tor", it.tor)) }
     }.toString()
+
+    /** Личные ключи не должны оставаться после выхода из аккаунта. */
+    fun forget(c: Context) = prefs(c).edit().remove("json").apply()
 
     fun remove(c: Context, id: String) {
         val rows = JSONArray(prefs(c).getString("own", "[]"))

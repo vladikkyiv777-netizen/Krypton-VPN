@@ -124,10 +124,10 @@ class MainActivity : Activity() {
             if (action != "login" && action != "register") return
             Thread {
                 val error = Account.sign(applicationContext, action, email, password)
-                runOnUiThread { if (error.isNotEmpty()) toast(error); if (!isDestroyed) sendAccount() }
+                runOnUiThread { if (error.isNotEmpty()) toast(error); if (!isDestroyed) { sendAccount(); if (error.isEmpty()) reload() } }
             }.start()
         }
-        @JavascriptInterface fun logout() = runOnUiThread { Account.logout(this@MainActivity); sendAccount() }
+        @JavascriptInterface fun logout() = runOnUiThread { Account.logout(this@MainActivity); Servers.forget(this@MainActivity); sendAccount(); sendServers(); reload() }
         @JavascriptInterface fun panel(address: String) = runOnUiThread {
             if (Account.setPanel(this@MainActivity, address)) { sendAccount(); reload() }
             else toast("Адрес должен начинаться с https://")

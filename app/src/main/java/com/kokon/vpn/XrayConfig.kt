@@ -43,9 +43,10 @@ object XrayConfig {
             "grpc" -> stream.put("grpcSettings", obj("serviceName" to q("serviceName")))
             "xhttp" -> stream.put("xhttpSettings", obj("path" to q("path", "/"), "host" to q("host"), "mode" to q("mode", "auto")))
         }
-        val user = obj("id" to u.userInfo!!, "encryption" to q("encryption", "none"), "flow" to q("flow"))
+        // Плоский формат: вложенный "vnext" новые версии Xray не принимают.
         return obj("tag" to tag, "protocol" to "vless",
-            "settings" to obj("vnext" to arr(obj("address" to u.host!!.trim('[', ']'), "port" to u.port, "users" to arr(user)))),
+            "settings" to obj("address" to u.host!!.trim('[', ']'), "port" to u.port,
+                "id" to u.userInfo!!, "encryption" to q("encryption", "none"), "flow" to q("flow")),
             "streamSettings" to stream)
     }
 }

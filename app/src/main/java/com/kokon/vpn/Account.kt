@@ -58,6 +58,9 @@ object Account {
     }
 
     /** Обновляет Plus, выданный в админке. */
+    /** Токен отправляется только на адрес админки. */
+    fun token(c: Context): String? = prefs(c).getString("token", null)
+
     fun sync(c: Context) {
         val token = prefs(c).getString("token", null) ?: return
         try {

@@ -19,6 +19,8 @@ chmod 644 /opt/krypton/server.py
 # Пароль создаётся один раз и переживает повторный запуск (так обновляется админка).
 [ -s /etc/krypton.env ] || (umask 077; echo "ADMIN_PASSWORD=$(openssl rand -hex 12)" > /etc/krypton.env)
 
+grep -q ^NODE_KEY= /etc/krypton.env || echo "NODE_KEY=$(openssl rand -hex 24)" >> /etc/krypton.env
+
 cat > /etc/systemd/system/krypton.service <<UNIT
 [Unit]
 Description=Krypton admin panel
@@ -54,4 +56,6 @@ systemctl restart krypton caddy
 for _ in $(seq 30); do curl -fsS "https://$DOMAIN:$PORT/api/servers" >/dev/null 2>&1 && break; sleep 2; done
 curl -fsS "https://$DOMAIN:$PORT/api/servers" >/dev/null || { echo "Админка не отвечает по HTTPS:"; journalctl -u krypton -u caddy -n 20 --no-pager; exit 1; }
 printf '\nГотово.\nАдминка: https://%s:%s/admin\nЛогин: admin\nПароль: %s\nАдрес для приложения: https://%s:%s\n' \
-  "$DOMAIN" "$PORT" "$(cut -d= -f2 /etc/krypton.env)" "$DOMAIN" "$PORT"
+  "$DOMAIN" "$PORT" "$(sed -n 's/^ADMIN_PASSWORD=//p' /etc/krypton.env)" "$DOMAIN" "$PORT"
+printf '\nЛичные ключи: на каждом VPN-сервере выполните (никому не показывайте):\ncurl -fsSLO %s/setup-node.sh && PANEL=https://%s:%s NODE_KEY=%s bash setup-node.sh\n' \
+  "$RAW" "$DOMAIN" "$PORT" "$(sed -n 's/^NODE_KEY=//p' /etc/krypton.env)"
