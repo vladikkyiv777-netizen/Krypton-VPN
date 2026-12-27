@@ -211,7 +211,14 @@ LAN-з’єднання|LAN-подключения|LAN connections|Połączenia 
 Вставте посилання vless://|Вставьте ссылку vless://|Paste a vless:// link|Wklej link vless://|vless://-Link einfügen|Pega un enlace vless://
 Вибрати програми|Выбрать приложения|Choose apps|Wybierz aplikacje|Apps auswählen|Elegir aplicaciones
 Зміни діють після перепідключення.|Изменения действуют после переподключения.|Changes apply after reconnecting.|Zmiany działają po ponownym połączeniu.|Änderungen gelten nach neuem Verbinden.|Los cambios se aplican al reconectar.
-Android 13 і новіші|Android 13 и новее|Android 13 and newer|Android 13 i nowsze|Ab Android 13|Android 13 o superior`.split('\n').map(l=>{const a=l.split('|');return[a[0],a]}));
+Android 13 і новіші|Android 13 и новее|Android 13 and newer|Android 13 i nowsze|Ab Android 13|Android 13 o superior
+Вхідний сервер|Входной сервер|Entry server|Serwer wejściowy|Eingangsserver|Servidor de entrada
+Потрібні два сервери|Нужны два сервера|Two servers are needed|Potrzebne dwa serwery|Zwei Server nötig|Se necesitan dos servidores
+Інший сервер|Другой сервер|Another server|Inny serwer|Anderer Server|Otro servidor
+Зберегти поточні налаштування як профіль|Сохранить текущие настройки как профиль|Save current settings as a profile|Zapisz ustawienia jako profil|Aktuelle Einstellungen als Profil speichern|Guardar ajustes como perfil
+Видалити свій сервер|Удалить свой сервер|Delete my server|Usuń mój serwer|Eigenen Server löschen|Eliminar mi servidor
+У Secure Core трафік іде через два сервери.|В Secure Core трафик идёт через два сервера.|With Secure Core traffic goes through two servers.|W Secure Core ruch idzie przez dwa serwery.|Mit Secure Core läuft der Verkehr über zwei Server.|Con Secure Core el tráfico pasa por dos servidores.
+Додайте сервер посиланням vless://, виберіть його та натисніть «З'єднатися».|Добавьте сервер ссылкой vless://, выберите его и нажмите «Подключиться».|Add a server by vless:// link, select it and tap Connect.|Dodaj serwer linkiem vless://, wybierz go i dotknij Połącz.|Server per vless://-Link hinzufügen, wählen und verbinden.|Añade un servidor con un enlace vless://, elígelo y conecta.`.split('\n').map(l=>{const a=l.split('|');return[a[0],a]}));
 function detect(){for(const l of navigator.languages||[navigator.language||'']){const c=l.slice(0,2);if(LANGS[c])return c}
 const z=Intl.DateTimeFormat().resolvedOptions().timeZone||'';return /Kyiv|Kiev/.test(z)?'uk':/Warsaw/.test(z)?'pl':/Berlin|Vienna/.test(z)?'de':/Madrid/.test(z)?'es':'en'}
 let L,dn;const T=k=>DICT[k]?DICT[k][KEYS.indexOf(L)]:k;
@@ -289,7 +296,7 @@ const showPay=()=>{open(N?nativePay:paywall);$('#sheet').classList.add('full');$
 function render(){
 document.documentElement.dataset.t=S.theme;
 $('#app').innerHTML=`<div class="top"><span class="brand"><svg width="30" height="30" class="logo" aria-label="Krypton VPN" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108"><rect width="108" height="108" rx="26" fill="#0b0d24"/><path d="M54 18 85 36v36L54 90 23 72V36z" fill="#2a0f5c" stroke="#a855f7" stroke-width="3" stroke-linejoin="round"/><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M42 36v36M68 36 44 55M52 49l17 23" stroke="#a855f7" stroke-width="13" opacity=".45"/><path d="M42 36v36M68 36 44 55M52 49l17 23" stroke="#f5ecff" stroke-width="7"/></g></svg> Krypton VPN</span><button data-a="lang" aria-label="${T('Мова')}">🌐 ${L.toUpperCase()}</button></div>`+views[S.tab]();
-$('#nav').innerHTML=[['home','⌂','Домівка'],['countries','◎','Країни'],...(window.Native?[]:[['profiles','▤','Профілі']]),['settings','⚙','Налаштування']].map(([k,i,t])=>`<button class="${S.tab==k?'on':''}" data-a="tab" data-v="${k}"><b>${i}</b>${T(t)}</button>`).join('');
+$('#nav').innerHTML=[['home','⌂','Домівка'],['countries','◎','Країни'],['profiles','▤','Профілі'],['settings','⚙','Налаштування']].map(([k,i,t])=>`<button class="${S.tab==k?'on':''}" data-a="tab" data-v="${k}"><b>${i}</b>${T(t)}</button>`).join('');
 if(sheetFn)$('#box').innerHTML=sheetFn();
 tick();save()}
 function tick(){const e=$('#time');if(!e||state!='on')return;const s=(Date.now()-started)/1000|0;e.textContent=T('Тривалість')+' '+[s/3600,s/60%60,s%60].map(n=>String(n|0).padStart(2,'0')).join(':')}
@@ -355,22 +362,39 @@ ${row('sw','🛡️','NetShield','Блокує рекламу, трекери, �
 ${row('split','🔀','Роздільне тунелювання',S.split)}${S.split!='Вимкнено'?row('napps','📱','Вибрати програми'):''}
 ${row('dns','🌐','Власна DNS',esc(S.dns)||'Вимкнено')}${row('sw','🖨️','LAN-з’єднання','Android 13 і новіші',sw('lan'),'lan')}
 ${row('sw','🔖',"Автоз'єднання",'Під час запуску застосунку',sw('auto'),'auto')}
-${row('nvpn','🧯','Постійний VPN і Kill Switch','Налаштовується в Android')}${row('theme','🌗','Тема',S.theme=='dark'?'Темна':'Світла')}${S.plus?row('manage','✨','Керувати підпискою'):row('pay','✨','Кокон Plus')}`.replace('Кокон Plus','Krypton Plus');
-const sync=()=>N.options(JSON.stringify({adblock:!!S.sw.adblock,lan:!!S.sw.lan,dns:S.dns,split:{'Лише вибрані програми':'only','Усі, крім вибраних':'except'}[S.split]||'off'}));sync();
-const match=()=>servers.filter(s=>(s.name+' '+(s.country?name(s.country):'')).toLowerCase().includes(q.toLowerCase())).map(srv).join('')||`<p class="mut">${T(servers.length?'Нічого не знайдено.':'Серверів поки немає.')}</p>`;
-views.countries=()=>`<h1>${T('Сервери')}</h1><input class="field" id="nq" placeholder="${T('Пошук країни')}" value="${esc(q)}"><div id="nlist">${match()}</div><button class="btn" data-a="nadd">${T('Додати свій сервер')}</button><button class="btn ghost" data-a="nrefresh">${T('Оновити список')}</button>`;
+${row('nvpn','🧯','Постійний VPN і Kill Switch','Налаштовується в Android')}${row('theme','🌗','Тема',S.theme=='dark'?'Темна':'Світла')}
+${row('nnotif','🔔','Сповіщення')}${row('nhelp','🛟','Центр підтримки')}${row('nlogs','⌨️','Журнали налагодження')}${S.plus?row('manage','✨','Керувати підпискою'):row('pay','✨','Кокон Plus')}`.replace('Кокон Plus','Krypton Plus');
+const sync=()=>N.options(JSON.stringify({adblock:!!S.sw.adblock,lan:!!S.sw.lan,dns:S.dns,split:{'Лише вибрані програми':'only','Усі, крім вибраних':'except'}[S.split]||'off',entry:S.secure?S.entry||'':''}));sync();
+const match=()=>servers.filter(s=>(S.filter!='p2p'||s.p2p)&&(S.filter!='tor'||s.tor)&&(s.name+' '+(s.country?name(s.country):'')).toLowerCase().includes(q.toLowerCase())).map(srv).join('')||`<p class="mut">${T(servers.length?'Нічого не знайдено.':'Серверів поки немає.')}</p>`;
+const secureBox=()=>`${row('nsecure','🔐','Secure Core','У Secure Core трафік іде через два сервери.',`<span class="sw ${S.secure?'on':''}"></span>`)}${S.secure?row('nentry','🚪','Вхідний сервер',esc(servers.find(s=>s.id==S.entry)?.name||'')||'—'):''}`;
+views.countries=()=>`<h1>${T('Сервери')}</h1><div class="chips">${[['all',T('Всі')],['core','🔐 Secure Core'],['p2p','⇄ P2P'],['tor','🧅 Tor']].map(([k,t])=>`<button class="${S.filter==k?'on':''}" data-a="filter" data-v="${k}">${t}</button>`).join('')}</div>
+${S.filter=='core'?secureBox():''}<input class="field" id="nq" placeholder="${T('Пошук країни')}" value="${esc(q)}"><div id="nlist">${match()}</div>${servers.filter(s=>s.id.startsWith('own-')).length?`<button class="btn ghost" data-a="ndel">${T('Видалити свій сервер')}</button>`:''}<button class="btn" data-a="nadd">${T('Додати свій сервер')}</button><button class="btn ghost" data-a="nrefresh">${T('Оновити список')}</button>`;
+S.presets=S.presets||[];
+views.profiles=()=>`<h1>${T('Профілі')}</h1>${S.presets.map((p,i)=>row('npro','⭐',esc(p.n),esc(servers.find(s=>s.id==p.id)?.name||'')||T('Автовибір сервера'),'›',i)).join('')||`<p class="mut">${T('Профілів ще немає.')}</p>`}<button class="btn" data-a="nsave">${T('Зберегти поточні налаштування як профіль')}</button>`;
+const snap=()=>({adblock:!!S.sw.adblock,lan:!!S.sw.lan,dns:S.dns,split:S.split,secure:!!S.secure,entry:S.entry||''});
 document.addEventListener('input',e=>{if(e.target.id=='nq'){q=e.target.value;$('#nlist').innerHTML=match()}});
 let started_=false;const onS=window.onServers;window.onServers=l=>{onS(l);if(!started_){started_=true;if(S.sw.auto&&state=='off'&&l.length)N.connect('')}};
 
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a;
 if(a=='ntoggle')state=='off'?N.connect(''):N.disconnect();
-else if(a=='nconnect'){S.tab='home';N.connect(b.dataset.v);render()}
+else if(a=='nconnect'){S.tab='home';S.pick=b.dataset.v;N.connect(b.dataset.v);render()}
 else if(a=='nrefresh')N.refresh();
 else if(a=='nadd'){const v=prompt(T('Вставте посилання vless://'));if(v)N.add(v)}
 else if(a=='nvpn')N.vpnSettings();
 else if(a=='napps')N.pickApps();
-sync()});
-if(S.tab=='profiles')S.tab='home';
+else if(a=='nnotif')N.notifications();
+else if(a=='nlogs')N.logs();
+else if(a=='nhelp')open(()=>`<h1>${T('Центр підтримки')}</h1><p>${T("Додайте сервер посиланням vless://, виберіть його та натисніть «З'єднатися».")}</p>${close()}`);
+else if(a=='nsecure'){if(!S.secure&&servers.length<2)open(()=>`<h1>Secure Core</h1><p>${T('Потрібні два сервери')}</p>${close()}`);else{S.secure=!S.secure;if(S.secure&&!servers.some(s=>s.id==S.entry))S.entry=servers[0].id;render()}}
+else if(a=='nentry')open(()=>`<h1>${T('Вхідний сервер')}</h1>${servers.map(s=>row('nset',s.id==S.entry?'●':'○',esc(s.name),'','',s.id)).join('')}${close()}`);
+else if(a=='nset'){S.entry=b.dataset.v;shut();render()}
+else if(a=='ndel')open(()=>`<h1>${T('Видалити свій сервер')}</h1>${servers.filter(s=>s.id.startsWith('own-')).map(s=>row('nrm','🗑️',esc(s.name),'','',s.id)).join('')}${close()}`);
+else if(a=='nrm'){N.remove(b.dataset.v);shut()}
+else if(a=='nsave'){const n=prompt(T('Назва'));if(n&&n.trim()){const cur=S.pick||'';S.presets.push({n:n.trim().slice(0,30),id:cur,...snap()});render()}}
+else if(a=='npro'){const i=+b.dataset.v,p=S.presets[i];open(()=>`<h1>⭐ ${esc(p.n)}</h1><button class="btn" data-a="nuse" data-v="${i}">${T("З'єднатися")}</button><button class="btn ghost" data-a="nprodel" data-v="${i}">${T('Видалити')}</button>${close()}`)}
+else if(a=='nuse'){const p=S.presets[+b.dataset.v];S.sw.adblock=p.adblock;S.sw.lan=p.lan;S.dns=p.dns;S.split=p.split;S.secure=p.secure;S.entry=p.entry;S.tab='home';shut();render();sync();N.connect(p.id)}
+else if(a=='nprodel'){S.presets.splice(+b.dataset.v,1);shut();render()}
+sync();save()});
 }
 render();
 if(!S.plus)showPay();

@@ -103,6 +103,16 @@ class MainActivity : Activity() {
         }
         @JavascriptInterface fun options(json: String) = Options.save(applicationContext, json)
         @JavascriptInterface fun pickApps() = runOnUiThread { chooseApps() }
+        @JavascriptInterface fun remove(id: String) = runOnUiThread { Servers.remove(this@MainActivity, id); sendServers() }
+        @JavascriptInterface fun logs() = runOnUiThread {
+            val text = synchronized(VpnTunnel.journal) { VpnTunnel.journal.joinToString("\n") }
+            AlertDialog.Builder(this@MainActivity).setMessage(text.ifEmpty { "—" })
+                .setPositiveButton(android.R.string.ok, null).show()
+        }
+        @JavascriptInterface fun notifications() = runOnUiThread {
+            startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+        }
         @JavascriptInterface fun disconnect() = runOnUiThread {
             startService(Intent(this@MainActivity, VpnTunnel::class.java).setAction(VpnTunnel.STOP))
         }

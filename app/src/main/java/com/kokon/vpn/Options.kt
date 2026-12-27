@@ -17,6 +17,9 @@ object Options {
 
     private fun isIpv4(s: String) = s.split(".").let { p -> p.size == 4 && p.all { (it.toIntOrNull() ?: -1) in 0..255 } }
 
+    /** id входного сервера Secure Core или пустая строка. */
+    fun entry(c: Context): String = JSONObject(prefs(c).getString("json", "{}")!!).optString("entry")
+
     fun apply(c: Context, builder: VpnService.Builder) {
         val o = JSONObject(prefs(c).getString("json", "{}")!!)
         val custom = o.optString("dns").trim()

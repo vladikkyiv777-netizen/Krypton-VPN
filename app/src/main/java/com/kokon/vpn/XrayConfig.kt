@@ -9,7 +9,20 @@ object XrayConfig {
     private fun obj(vararg p: Pair<String, Any>) = JSONObject().apply { p.forEach { put(it.first, it.second) } }
     private fun arr(vararg v: Any) = JSONArray().apply { v.forEach { put(it) } }
 
-    fun build(link: String): String {
+    /** entry: первый сервер цепочки (Secure Core), трафик идёт entry -> link. */
+    fun build(link: String, entry: String? = null): String {
+        val exit = outbound(link, "proxy")
+        val outbounds = arr(exit)
+        if (entry != null) {
+            exit.getJSONObject("streamSettings").put("sockopt", obj("dialerProxy" to "entry"))
+            outbounds.put(outbound(entry, "entry"))
+        }
+        val tun = obj("tag" to "tun", "protocol" to "tun",
+            "settings" to obj("name" to "xray0", "MTU" to 1500))
+        return obj("log" to obj("loglevel" to "warning"), "inbounds" to arr(tun), "outbounds" to outbounds).toString()
+    }
+
+    private fun outbound(link: String, tag: String): JSONObject {
         val u = Uri.parse(link)
         require(u.scheme == "vless" && !u.userInfo.isNullOrEmpty() && u.host != null && u.port > 0) { "bad link" }
         fun q(k: String, d: String = "") = u.getQueryParameter(k) ?: d
@@ -28,11 +41,8 @@ object XrayConfig {
             "xhttp" -> stream.put("xhttpSettings", obj("path" to q("path", "/"), "host" to q("host"), "mode" to q("mode", "auto")))
         }
         val user = obj("id" to u.userInfo!!, "encryption" to q("encryption", "none"), "flow" to q("flow"))
-        val proxy = obj("tag" to "proxy", "protocol" to "vless",
+        return obj("tag" to tag, "protocol" to "vless",
             "settings" to obj("vnext" to arr(obj("address" to u.host!!.trim('[', ']'), "port" to u.port, "users" to arr(user)))),
             "streamSettings" to stream)
-        val tun = obj("tag" to "tun", "protocol" to "tun",
-            "settings" to obj("name" to "xray0", "MTU" to 1500))
-        return obj("log" to obj("loglevel" to "warning"), "inbounds" to arr(tun), "outbounds" to arr(proxy)).toString()
     }
 }

@@ -34,9 +34,16 @@ class VpnTunnel : VpnService() {
         closeTunnel()
         publish("wait", "")
         Libv2ray.initCoreEnv(filesDir.absolutePath, "")
-        for (server in Servers.byIds(this, ids)) {
+        val entryId = Options.entry(this)
+        val entry = Servers.byIds(this, listOf(entryId)).firstOrNull()
+        // Если Secure Core включён, без двойного маршрута не подключаемся.
+        val usable = if (entryId.isEmpty()) Servers.byIds(this, ids)
+            else if (entry == null) emptyList()
+            else Servers.byIds(this, ids).filter { it.id != entry.id }
+        note("Подключение, серверов: ${usable.size}")
+        for (server in usable) {
             try {
-                val config = XrayConfig.build(server.link)
+                val config = XrayConfig.build(server.link, entry?.link)
                 val builder = Builder().setSession("Krypton VPN").setMtu(1500)
                     .addAddress("10.10.10.2", 32).addRoute("0.0.0.0", 0)
                     .addAddress("fd00:10:10::2", 128).addRoute("::", 0)
@@ -51,10 +58,11 @@ class VpnTunnel : VpnService() {
                 core = controller
                 controller.startLoop(config, descriptor.fd)
                 controller.measureDelay("https://www.gstatic.com/generate_204")
+                note("Подключено: ${server.name}")
                 publish("on", server.id)
                 return
             } catch (e: Exception) {
-                Log.w("Kokon", "server ${server.name} failed: ${e.javaClass.simpleName}")
+                note("Не отвечает: ${server.name} (${e.javaClass.simpleName})")
                 closeTunnel()
             }
         }
@@ -69,7 +77,7 @@ class VpnTunnel : VpnService() {
         tun = null
     }
 
-    private fun shutdown() { closeTunnel(); publish("off", "") }
+    private fun shutdown() { closeTunnel(); note("Отключено"); publish("off", "") }
 
     private fun publish(state: String, id: String, failed: Boolean = false) {
         VpnTunnel.state = state; serverId = id
@@ -96,6 +104,13 @@ class VpnTunnel : VpnService() {
     }
 
     companion object {
+        /** Журнал без ссылок и ключей, только в памяти. */
+        val journal = java.util.Collections.synchronizedList(mutableListOf<String>())
+        fun note(line: String) {
+            Log.i("Krypton", line)
+            journal.add(java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date()) + "  " + line)
+            while (journal.size > 100) journal.removeAt(0)
+        }
         const val STOP = "stop"
         const val IDS = "ids"
         @Volatile var state = "off"

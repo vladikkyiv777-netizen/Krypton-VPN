@@ -51,7 +51,9 @@ input,button{{font:inherit;padding:9px;border-radius:9px;border:1px solid #a855f
 <input name=country placeholder="Код страны (NL, DE, US)" maxlength=2 required>
 <input name=name placeholder="Название (Амстердам 1)" maxlength=60 required>
 <input name=link placeholder="vless://..." required autocomplete=off>
-<label><input type=checkbox name=plus> только Plus</label><br><button name=action value=add>Добавить сервер</button></form>
+<label><input type=checkbox name=plus> только Plus</label>
+<label><input type=checkbox name=p2p> P2P разрешён</label>
+<label><input type=checkbox name=tor> выход через Tor настроен</label><br><button name=action value=add>Добавить сервер</button></form>
 <div><table>{rows}</table></div>"""
 
 class Handler(BaseHTTPRequestHandler):
@@ -78,7 +80,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/api/servers":
-            rows = [{k: r[k] for k in ("id", "country", "name", "link", "plus")} for r in load() if r["on"]]
+            rows = [{k: r[k] for k in ("id", "country", "name", "link", "plus")}
+                    | {"p2p": r.get("p2p", False), "tor": r.get("tor", False)} for r in load() if r["on"]]
             return self.reply(200, json.dumps(rows, ensure_ascii=False), "application/json")
         if self.path != "/admin":
             return self.reply(404, "Нет такой страницы")
@@ -102,7 +105,8 @@ class Handler(BaseHTTPRequestHandler):
                 if error:
                     return self.reply(400, page(error))
                 rows.append({"id": uuid.uuid4().hex, "country": country, "name": name,
-                             "link": link, "plus": "plus" in f, "on": True})
+                             "link": link, "plus": "plus" in f, "on": True,
+                             "p2p": "p2p" in f, "tor": "tor" in f})
             elif f.get("action") == "delete":
                 rows = [r for r in rows if r["id"] != f.get("id")]
             elif f.get("action") == "toggle":

@@ -7,7 +7,10 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
-data class Server(val id: String, val country: String, val name: String, val link: String, val plus: Boolean)
+data class Server(
+    val id: String, val country: String, val name: String, val link: String, val plus: Boolean,
+    val p2p: Boolean = false, val tor: Boolean = false,
+)
 
 /** Список из админки. Последний удачный ответ хранится на телефоне на случай блокировки API. */
 object Servers {
@@ -32,7 +35,8 @@ object Servers {
     private fun parse(text: String): List<Server> = JSONArray(text).let { a ->
         (0 until a.length()).map { i ->
             val o = a.getJSONObject(i)
-            Server(o.getString("id"), o.getString("country"), o.getString("name"), o.getString("link"), o.getBoolean("plus"))
+            Server(o.getString("id"), o.getString("country"), o.getString("name"), o.getString("link"), o.getBoolean("plus"),
+                o.optBoolean("p2p"), o.optBoolean("tor"))
         }
     }
 
@@ -56,8 +60,16 @@ object Servers {
 
     /** Для интерфейса: без ссылок и ключей. */
     fun publicJson(c: Context): String = JSONArray().also { out ->
-        all(c).forEach { out.put(JSONObject().put("id", it.id).put("country", it.country).put("name", it.name).put("plus", it.plus)) }
+        all(c).forEach { out.put(JSONObject().put("id", it.id).put("country", it.country).put("name", it.name).put("plus", it.plus)
+            .put("p2p", it.p2p).put("tor", it.tor)) }
     }.toString()
+
+    fun remove(c: Context, id: String) {
+        val rows = JSONArray(prefs(c).getString("own", "[]"))
+        val kept = JSONArray()
+        for (i in 0 until rows.length()) if (rows.getJSONObject(i).getString("id") != id) kept.put(rows.getJSONObject(i))
+        prefs(c).edit().putString("own", kept.toString()).apply()
+    }
 
     fun byIds(c: Context, ids: List<String>): List<Server> {
         val map = all(c).associateBy { it.id }
