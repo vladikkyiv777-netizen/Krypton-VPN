@@ -8,9 +8,11 @@ import android.provider.Settings
 import android.net.Uri
 import android.os.Bundle
 import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Toast
 import org.json.JSONObject
 
 class MainActivity : Activity() {
@@ -28,6 +30,7 @@ class MainActivity : Activity() {
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
         web.addJavascriptInterface(Bridge(), "Native")
+        web.webChromeClient = WebChromeClient() // нужен для окна ввода ссылки
         web.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView, url: String) { loaded = true; send(); sendServers(); sendVpn(); reload() }
             // Никаких внешних страниц: мост доступен только нашему локальному экрану.
@@ -76,6 +79,10 @@ class MainActivity : Activity() {
             Servers.saveIds(this@MainActivity, pending)
             val ask = VpnService.prepare(this@MainActivity)
             if (ask != null) startActivityForResult(ask, 1) else startTunnel()
+        }
+        @JavascriptInterface fun add(link: String) = runOnUiThread {
+            if (Servers.add(this@MainActivity, link.trim(), "Мой сервер")) sendServers()
+            else Toast.makeText(this@MainActivity, "Неверная ссылка vless://", Toast.LENGTH_LONG).show()
         }
         @JavascriptInterface fun disconnect() = runOnUiThread {
             startService(Intent(this@MainActivity, VpnTunnel::class.java).setAction(VpnTunnel.STOP))

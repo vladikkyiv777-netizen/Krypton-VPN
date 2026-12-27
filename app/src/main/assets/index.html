@@ -206,7 +206,9 @@ LAN-з’єднання|LAN-подключения|LAN connections|Połączenia 
 Оновити список|Обновить список|Refresh list|Odśwież listę|Liste aktualisieren|Actualizar lista
 Автовибір сервера|Автовыбор сервера|Automatic server choice|Automatyczny wybór serwera|Automatische Serverwahl|Elección automática
 Постійний VPN і Kill Switch|Постоянный VPN и Kill Switch|Always-on VPN and Kill Switch|Stały VPN i Kill Switch|Durchgehendes VPN und Kill Switch|VPN siempre activa y Kill Switch
-Налаштовується в Android|Настраивается в Android|Set up in Android settings|Ustawiane w Androidzie|In Android einzurichten|Se configura en Android`.split('\n').map(l=>{const a=l.split('|');return[a[0],a]}));
+Налаштовується в Android|Настраивается в Android|Set up in Android settings|Ustawiane w Androidzie|In Android einzurichten|Se configura en Android
+Додати свій сервер|Добавить свой сервер|Add my server|Dodaj swój serwer|Eigenen Server hinzufügen|Añadir mi servidor
+Вставте посилання vless://|Вставьте ссылку vless://|Paste a vless:// link|Wklej link vless://|vless://-Link einfügen|Pega un enlace vless://`.split('\n').map(l=>{const a=l.split('|');return[a[0],a]}));
 function detect(){for(const l of navigator.languages||[navigator.language||'']){const c=l.slice(0,2);if(LANGS[c])return c}
 const z=Intl.DateTimeFormat().resolvedOptions().timeZone||'';return /Kyiv|Kiev/.test(z)?'uk':/Warsaw/.test(z)?'pl':/Berlin|Vienna/.test(z)?'de':/Madrid/.test(z)?'es':'en'}
 let L,dn;const T=k=>DICT[k]?DICT[k][KEYS.indexOf(L)]:k;
@@ -339,17 +341,18 @@ if(N){
 let servers=[],vpn={state:'off',id:'',failed:false};
 window.onServers=l=>{servers=l;render()};
 window.onVpn=(st,id,failed)=>{if(st=='on'&&state!='on')started=Date.now();state=st;vpn={state:st,id,failed};render()};
-const srv=s=>row(s.plus&&!S.plus?'pay':'nconnect',flag(s.country),esc(s.name),name(s.country),vpn.id==s.id?'●':s.plus?P:'›',s.id);
+const srv=s=>row(s.plus&&!S.plus?'pay':'nconnect',s.country?flag(s.country):'🌐',esc(s.name),s.country?name(s.country):'',vpn.id==s.id?'●':s.plus?P:'›',s.id);
 views.home=()=>{const on=state=='on',w=state=='wait',cur=servers.find(s=>s.id==vpn.id);return `<div class="hero"><h1>${T(on?'Підключено':w?"З'єднання…":'Не підключено')}</h1>
-<p class="mut">${cur?flag(cur.country)+' '+esc(cur.name):vpn.failed?T('Жоден сервер не відповів. Спробуйте ще раз.'):T('Автовибір сервера')}</p>
+<p class="mut">${cur?(cur.country?flag(cur.country):'🌐')+' '+esc(cur.name):vpn.failed?T('Жоден сервер не відповів. Спробуйте ще раз.'):T('Автовибір сервера')}</p>
 <button class="orb ${on?'on':w?'wait':''}" data-a="ntoggle" aria-label="${T("З'єднатися")}"><svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3v9M6.3 6.8a8 8 0 1 0 11.4 0"/></svg></button><p id="time" class="mut"></p></div>
 <button class="btn" data-a="ntoggle">${T(on||w?"Від'єднатися":"З'єднатися")}</button>${S.plus?'':row('pay','✨','Krypton Plus','Усі країни та функції')}`};
-views.countries=()=>`<h1>${T('Сервери')}</h1>${servers.map(srv).join('')||`<p class="mut">${T('Серверів поки немає.')}</p>`}<button class="btn ghost" data-a="nrefresh">${T('Оновити список')}</button>`;
+views.countries=()=>`<h1>${T('Сервери')}</h1>${servers.map(srv).join('')||`<p class="mut">${T('Серверів поки немає.')}</p>`}<button class="btn" data-a="nadd">${T('Додати свій сервер')}</button><button class="btn ghost" data-a="nrefresh">${T('Оновити список')}</button>`;
 views.settings=()=>`<h1>${T('Налаштування')}</h1>${row('nvpn','🧯','Постійний VPN і Kill Switch','Налаштовується в Android')}${row('theme','🌗','Тема',S.theme=='dark'?'Темна':'Світла')}${S.plus?row('manage','✨','Керувати підпискою'):row('pay','✨','Krypton Plus')}`;
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a;
 if(a=='ntoggle')state=='off'?N.connect(''):N.disconnect();
 else if(a=='nconnect'){S.tab='home';N.connect(b.dataset.v);render()}
 else if(a=='nrefresh')N.refresh();
+else if(a=='nadd'){const v=prompt(T('Вставте посилання vless://'));if(v)N.add(v)}
 else if(a=='nvpn')N.vpnSettings()});
 if(S.tab=='profiles')S.tab='home';
 }

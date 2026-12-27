@@ -1,6 +1,7 @@
 package com.kokon.vpn
 
 import android.content.Context
+import android.net.Uri
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -12,7 +13,21 @@ data class Server(val id: String, val country: String, val name: String, val lin
 object Servers {
     private fun prefs(c: Context) = c.getSharedPreferences("servers", Context.MODE_PRIVATE)
 
-    fun all(c: Context): List<Server> = parse(prefs(c).getString("json", "[]")!!)
+    fun all(c: Context): List<Server> =
+        parse(prefs(c).getString("own", "[]")!!) + parse(prefs(c).getString("json", "[]")!!)
+
+    /** Свой сервер по ссылке vless://, без админки. */
+    fun add(c: Context, link: String, fallbackName: String): Boolean {
+        try { XrayConfig.build(link) } catch (e: Exception) { return false }
+        val id = "own-" + Integer.toHexString(link.hashCode())
+        val rows = JSONArray(prefs(c).getString("own", "[]"))
+        if (parse(rows.toString()).none { it.id == id }) {
+            val name = Uri.parse(link).fragment?.takeIf { it.isNotBlank() } ?: fallbackName
+            rows.put(JSONObject().put("id", id).put("country", "").put("name", name).put("link", link).put("plus", false))
+            prefs(c).edit().putString("own", rows.toString()).apply()
+        }
+        return true
+    }
 
     private fun parse(text: String): List<Server> = JSONArray(text).let { a ->
         (0 until a.length()).map { i ->
