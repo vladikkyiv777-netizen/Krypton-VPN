@@ -16,7 +16,7 @@ jobs:
       - name: Ядро Xray
         run: |
           mkdir -p app/libs
-          curl -fL -o app/libs/libv2ray.aar https://github.com/2dust/AndroidLibXrayLite/releases/download/v26.9.30/libv2ray.aar
+          curl -fL -o app/libs/libv2ray.aar https://github.com/2dust/AndroidLibXrayLite/releases/download/v26.12.2/libv2ray.aar
       - run: gradle assembleDebug
       - uses: actions/upload-artifact@v4
         with:
