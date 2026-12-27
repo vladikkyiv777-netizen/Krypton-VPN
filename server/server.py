@@ -73,10 +73,10 @@ def check(country, name, link):
         return "Название: от 1 до 60 символов"
     try:
         u = urlsplit(link)
-        ok = u.scheme == "vless" and u.username and u.hostname and u.port
+        ok = u.username and u.hostname and u.port and (u.scheme == "vless" or u.scheme == "https" and u.password)
     except ValueError:
         ok = False
-    return "" if ok else "Нужна ссылка vless://UUID@адрес:порт?..."
+    return "" if ok else "Нужна ссылка vless://UUID@адрес:порт?... или https://логин:пароль@домен:порт (для Chrome)"
 
 def page(error=""):
     e = html.escape
@@ -97,7 +97,7 @@ input,button{{font:inherit;padding:9px;border-radius:9px;border:1px solid #a855f
 <form method=post class=f><input type=hidden name=csrf value={CSRF}>
 <input name=country placeholder="Код страны (NL, DE, US)" maxlength=2 required>
 <input name=name placeholder="Название (Амстердам 1)" maxlength=60 required>
-<input name=link placeholder="vless://..." required autocomplete=off>
+<input name=link placeholder="vless://... или https://логин:пароль@домен:8444" required autocomplete=off>
 <label><input type=checkbox name=plus> только Plus</label>
 <label><input type=checkbox name=p2p> P2P разрешён</label>
 <label><input type=checkbox name=tor> выход через Tor настроен</label><br><button name=action value=add>Добавить сервер</button></form>
@@ -152,9 +152,17 @@ class Handler(BaseHTTPRequestHandler):
                 if hmac.compare_digest(user.get("token", ""), token):
                     return self.send_json(200, {"email": email, "plus": user["plus"]})
             return self.send_json(401, {"error": "Войдите заново"})
+        if self.path == "/api/chrome":
+            # Прокси для расширения Chrome. Plus-серверы отдаются только аккаунту с Plus.
+            auth = self.headers.get("Authorization", "").removeprefix("Bearer ")
+            plus = bool(auth) and any(u["plus"] and hmac.compare_digest(u.get("token", ""), token_hash(auth))
+                                      for u in load_users().values())
+            rows = [{k: r[k] for k in ("id", "country", "name", "link", "plus")} for r in load()
+                    if r["on"] and r["link"].startswith("https://") and (plus or not r["plus"])]
+            return self.send_json(200, rows)
         if self.path == "/api/servers":
             rows = [{k: r[k] for k in ("id", "country", "name", "link", "plus")}
-                    | {"p2p": r.get("p2p", False), "tor": r.get("tor", False)} for r in load() if r["on"]]
+                    | {"p2p": r.get("p2p", False), "tor": r.get("tor", False)} for r in load() if r["on"] and r["link"].startswith("vless://")]
             return self.reply(200, json.dumps(rows, ensure_ascii=False), "application/json")
         if self.path != "/admin":
             return self.reply(404, "Нет такой страницы")

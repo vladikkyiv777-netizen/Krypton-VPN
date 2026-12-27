@@ -9,6 +9,8 @@ your list of sites that skip the proxy, language, and, if you log in, your email
 Removing the extension deletes this data.
 
 **Sent over the network:**
+- If an admin panel address is set, opening the extension downloads the server list from it over HTTPS
+  (with your session token if you are logged in).
 - Your browsing traffic goes to the proxy server you choose. Its operator can see which sites you visit.
 - The proxy username and password are sent only to that server, over TLS.
 - If you register or log in, your email and password are sent over HTTPS to the admin panel address you enter.

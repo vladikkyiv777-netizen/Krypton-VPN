@@ -48,3 +48,4 @@ xray run -test -config "$CFG"
 systemctl enable -q xray && systemctl restart xray
 sleep 2 && systemctl is-active -q xray || { journalctl -u xray -n 20; exit 1; }
 printf '\nГотово. Впишите в расширение (никому не показывайте):\nДомен: %s\nПорт: %s\nЛогин: krypton\nПароль: %s\n' "$DOMAIN" "$PORT" "$PASSWORD"
+printf 'Ссылка для админки: https://krypton:%s@%s:%s\n' "$PASSWORD" "$DOMAIN" "$PORT"

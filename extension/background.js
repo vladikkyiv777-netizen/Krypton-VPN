@@ -1,5 +1,9 @@
 // Увесь стан лежить у chrome.storage.local: service worker може зупинятися будь-коли.
-const load = () => chrome.storage.local.get({servers: [], selected: '', on: false, bypass: []});
+const load = async () => {
+  const s = await chrome.storage.local.get({servers: [], remote: [], selected: '', on: false, bypass: []});
+  s.servers = [...s.remote, ...s.servers]; // з адмінки та додані вручну
+  return s;
+};
 const tried = new Set();
 
 async function apply() {
