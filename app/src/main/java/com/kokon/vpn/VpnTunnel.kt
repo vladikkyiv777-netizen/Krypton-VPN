@@ -47,7 +47,7 @@ class VpnTunnel : VpnService() {
         for (server in queue) {
             try {
                 val config = XrayConfig.build(server.link, entry?.link, Options.fastOpen(this))
-                val builder = Builder().setSession("Krypton VPN").setMtu(1500)
+                val builder = Builder().setSession("Krypton").setMtu(1500)
                     .addAddress("10.10.10.2", 32).addRoute("0.0.0.0", 0)
                 Options.apply(this, builder)
                 val descriptor = builder.establish() ?: throw IllegalStateException("no VPN permission")
@@ -92,7 +92,7 @@ class VpnTunnel : VpnService() {
         manager.createNotificationChannel(NotificationChannel("vpn", "VPN", NotificationManager.IMPORTANCE_LOW))
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val note = Notification.Builder(this, "vpn").setSmallIcon(android.R.drawable.ic_lock_lock)
-            .setContentTitle("Krypton VPN").setContentIntent(open).setOngoing(true).build()
+            .setContentTitle("Krypton").setContentIntent(open).setOngoing(true).build()
         if (Build.VERSION.SDK_INT >= 34) startForeground(1, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED)
         else startForeground(1, note)
     }

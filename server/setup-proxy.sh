@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Krypton VPN: HTTPS-прокси для расширения Chrome. Добавляет вход в Xray, не трогая остальные.
+# Krypton: HTTPS-прокси для расширения Chrome. Добавляет вход в Xray, не трогая остальные.
 # Запуск от root:  DOMAIN=proxy.ваш-домен.com EMAIL=вы@почта bash setup-proxy.sh
 set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "Запустите от root"; exit 1; }

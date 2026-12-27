@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Админка и список серверов Krypton VPN. Только стандартная библиотека.
+"""Админка и список серверов Krypton. Только стандартная библиотека.
 Запуск: ADMIN_PASSWORD='длинный-пароль' python3 server.py  (слушает 127.0.0.1:8080, HTTPS даёт Caddy)"""
 import base64, hashlib, hmac, html, json, os, secrets, threading, time, uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer

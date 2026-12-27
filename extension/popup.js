@@ -44,7 +44,7 @@ async function refresh() {
 
 function render() {
   const server = all().find(x => x.id === S.selected);
-  const head = `<header><span><img src="icons/48.png" alt="">Krypton VPN</span><select id="lang">${['uk','ru','en','pl','de','es'].map(l => `<option ${l === S.lang ? 'selected' : ''} value="${l}">🌐 ${l.toUpperCase()}</option>`).join('')}</select></header>`;
+  const head = `<header><span><img src="icons/48.png" alt="">Krypton</span><select id="lang">${['uk','ru','en','pl','de','es'].map(l => `<option ${l === S.lang ? 'selected' : ''} value="${l}">🌐 ${l.toUpperCase()}</option>`).join('')}</select></header>`;
   let body;
   if (view === 'add') body = `<h3>${T('add')}</h3>${field('name','name')}${field('host','host')}${field('port','port','number','8444')}${field('user','user')}${field('pass','pass','password')}<button class="wide" data-a="save">${T('save')}</button><button class="wide ghost" data-a="home">${T('cancel')}</button>`;
   else if (view === 'account') body = `<h3>${T('account')}</h3>${S.email ? `<div class="card">${esc(S.email)} · ${S.plus ? 'Plus' : 'Free'}</div><button class="wide" data-a="logout">${T('logout')}</button>` :

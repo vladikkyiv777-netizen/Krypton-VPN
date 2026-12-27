@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Krypton VPN: настройка сервера (Ubuntu/Debian, запуск от root). Ставит Xray с VLESS + Reality.
+# Krypton: настройка сервера (Ubuntu/Debian, запуск от root). Ставит Xray с VLESS + Reality.
 set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "Запустите от root"; exit 1; }
 SNI="${SNI:-www.microsoft.com}"

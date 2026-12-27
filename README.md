@@ -1,4 +1,4 @@
-# Krypton VPN для Android
+# Krypton для Android
 
 Интерфейс прототипа внутри Android-приложения и подписка через Google Play Billing.
 

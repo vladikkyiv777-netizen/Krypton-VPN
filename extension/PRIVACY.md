@@ -1,8 +1,8 @@
-# Krypton VPN for Chrome: privacy policy
+# Krypton for Chrome: privacy policy
 
 Last updated: 27 December 2026. Contact: REPLACE_WITH_YOUR_EMAIL
 
-Krypton VPN sends Chrome traffic through a proxy server that you add yourself.
+Krypton sends Chrome traffic through a proxy server that you add yourself.
 
 **Stored on your computer** (chrome.storage.local): proxy server addresses, usernames and passwords,
 your list of sites that skip the proxy, language, and, if you log in, your email, session token and plan.

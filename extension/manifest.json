@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "Krypton VPN",
+  "name": "Krypton",
   "version": "1.0.0",
   "description": "__MSG_desc__",
   "default_locale": "en",

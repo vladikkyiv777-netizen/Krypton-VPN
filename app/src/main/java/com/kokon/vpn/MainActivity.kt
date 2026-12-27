@@ -150,7 +150,7 @@ class MainActivity : Activity() {
         @JavascriptInterface fun report() = runOnUiThread {
             val log = synchronized(VpnTunnel.journal) { VpnTunnel.journal.joinToString("\n") }
             val send = Intent(Intent.ACTION_SEND).setType("text/plain")
-                .putExtra(Intent.EXTRA_SUBJECT, "Krypton VPN: проблема")
+                .putExtra(Intent.EXTRA_SUBJECT, "Krypton: проблема")
                 .putExtra(Intent.EXTRA_TEXT, "Android ${android.os.Build.VERSION.RELEASE}\n$log\n\nОпишите проблему:")
             startActivity(Intent.createChooser(send, null))
         }
