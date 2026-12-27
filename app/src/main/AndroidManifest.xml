@@ -12,15 +12,31 @@
     <application android:label="Krypton VPN" android:icon="@mipmap/ic_launcher" android:theme="@style/App" android:allowBackup="false">
         <activity android:name=".MainActivity" android:exported="true"
             android:configChanges="orientation|screenSize|uiMode">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
         </activity>
         <service android:name=".VpnTunnel" android:exported="false"
             android:permission="android.permission.BIND_VPN_SERVICE"
             android:foregroundServiceType="systemExempted">
             <intent-filter><action android:name="android.net.VpnService" /></intent-filter>
         </service>
+        <activity-alias android:name=".IconDark" android:targetActivity=".MainActivity" android:exported="true"
+            android:icon="@mipmap/ic_launcher" android:enabled="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".IconLight" android:targetActivity=".MainActivity" android:exported="true"
+            android:icon="@mipmap/ic_light" android:enabled="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity android:name=".ToggleActivity" android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true" />
+        <receiver android:name=".Widget" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info" />
+        </receiver>
     </application>
 </manifest>

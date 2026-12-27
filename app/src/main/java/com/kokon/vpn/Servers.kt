@@ -42,7 +42,7 @@ object Servers {
 
     /** Вызывать не из главного потока. */
     fun refresh(c: Context): Boolean {
-        for (address in BuildConfig.API_URLS.split(",")) {
+        for (address in Account.apiUrls(c)) {
             try {
                 val url = URL(address.trim())
                 require(url.protocol == "https")

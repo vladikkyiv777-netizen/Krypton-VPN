@@ -218,7 +218,17 @@ Android 13 і новіші|Android 13 и новее|Android 13 and newer|Android
 Зберегти поточні налаштування як профіль|Сохранить текущие настройки как профиль|Save current settings as a profile|Zapisz ustawienia jako profil|Aktuelle Einstellungen als Profil speichern|Guardar ajustes como perfil
 Видалити свій сервер|Удалить свой сервер|Delete my server|Usuń mój serwer|Eigenen Server löschen|Eliminar mi servidor
 У Secure Core трафік іде через два сервери.|В Secure Core трафик идёт через два сервера.|With Secure Core traffic goes through two servers.|W Secure Core ruch idzie przez dwa serwery.|Mit Secure Core läuft der Verkehr über zwei Server.|Con Secure Core el tráfico pasa por dos servidores.
-Додайте сервер посиланням vless://, виберіть його та натисніть «З'єднатися».|Добавьте сервер ссылкой vless://, выберите его и нажмите «Подключиться».|Add a server by vless:// link, select it and tap Connect.|Dodaj serwer linkiem vless://, wybierz go i dotknij Połącz.|Server per vless://-Link hinzufügen, wählen und verbinden.|Añade un servidor con un enlace vless://, elígelo y conecta.`.split('\n').map(l=>{const a=l.split('|');return[a[0],a]}));
+Додайте сервер посиланням vless://, виберіть його та натисніть «З'єднатися».|Добавьте сервер ссылкой vless://, выберите его и нажмите «Подключиться».|Add a server by vless:// link, select it and tap Connect.|Dodaj serwer linkiem vless://, wybierz go i dotknij Połącz.|Server per vless://-Link hinzufügen, wählen und verbinden.|Añade un servidor con un enlace vless://, elígelo y conecta.
+Пошта|Почта|Email|E-mail|E-Mail|Correo
+Пароль (від 8 символів)|Пароль (от 8 символов)|Password (8+ characters)|Hasło (min. 8 znaków)|Passwort (ab 8 Zeichen)|Contraseña (8+ caracteres)
+Увійти|Войти|Log in|Zaloguj|Anmelden|Entrar
+Зареєструватися|Зарегистрироваться|Sign up|Zarejestruj|Registrieren|Registrarse
+Вийти|Выйти|Log out|Wyloguj|Abmelden|Salir
+Значок: світлий|Значок: светлый|Icon: light|Ikona: jasna|Symbol: hell|Icono: claro
+Значок: темний|Значок: тёмный|Icon: dark|Ikona: ciemna|Symbol: dunkel|Icono: oscuro
+Додати на головний екран|Добавить на главный экран|Add to home screen|Dodaj na ekran główny|Zum Startbildschirm|Añadir a inicio
+Пробувати інші сервери, якщо цей не відповідає|Пробовать другие серверы, если этот не отвечает|Try other servers if this one fails|Próbuj innych serwerów przy błędzie|Bei Ausfall andere Server versuchen|Probar otros servidores si falla
+Пришвидшує встановлення з'єднання (TCP Fast Open)|Ускоряет установку соединения (TCP Fast Open)|Faster connection setup (TCP Fast Open)|Szybsze łączenie (TCP Fast Open)|Schnellerer Aufbau (TCP Fast Open)|Conexión más rápida (TCP Fast Open)`.split('\n').map(l=>{const a=l.split('|');return[a[0],a]}));
 function detect(){for(const l of navigator.languages||[navigator.language||'']){const c=l.slice(0,2);if(LANGS[c])return c}
 const z=Intl.DateTimeFormat().resolvedOptions().timeZone||'';return /Kyiv|Kiev/.test(z)?'uk':/Warsaw/.test(z)?'pl':/Berlin|Vienna/.test(z)?'de':/Madrid/.test(z)?'es':'en'}
 let L,dn;const T=k=>DICT[k]?DICT[k][KEYS.indexOf(L)]:k;
@@ -264,7 +274,7 @@ ${row('sw','6️⃣','Підтримка IPv6','Трафік IPv6 через VPN
 const close=()=>`<button class="btn ghost" data-a="close">${T('Закрити')}</button>`;
 let sheetFn=null;
 const open=fn=>{sheetFn=fn;$('#box').innerHTML=fn();$('#sheet').style.display='flex'};
-const shut=()=>{sheetFn=null;$('#sheet').classList.remove('full');$('#sheet').style.display='none'};
+const shut=()=>{sheetFn=null;$('#box').innerHTML='';$('#sheet').classList.remove('full');$('#sheet').style.display='none'};
 const choose=(title,opts,key)=>open(()=>`<h1>${T(title)}</h1>${opts.map(o=>row('set',S[key]==o?'●':'○',o,'','',key+'|'+o)).join('')}${close()}`);
 
 // приблизні курси за 1 USD, грудень 2026
@@ -297,7 +307,7 @@ function render(){
 document.documentElement.dataset.t=S.theme;
 $('#app').innerHTML=`<div class="top"><span class="brand"><svg width="30" height="30" class="logo" aria-label="Krypton VPN" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108"><rect width="108" height="108" rx="26" fill="#0b0d24"/><path d="M54 18 85 36v36L54 90 23 72V36z" fill="#2a0f5c" stroke="#a855f7" stroke-width="3" stroke-linejoin="round"/><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M42 36v36M68 36 44 55M52 49l17 23" stroke="#a855f7" stroke-width="13" opacity=".45"/><path d="M42 36v36M68 36 44 55M52 49l17 23" stroke="#f5ecff" stroke-width="7"/></g></svg> Krypton VPN</span><button data-a="lang" aria-label="${T('Мова')}">🌐 ${L.toUpperCase()}</button></div>`+views[S.tab]();
 $('#nav').innerHTML=[['home','⌂','Домівка'],['countries','◎','Країни'],['profiles','▤','Профілі'],['settings','⚙','Налаштування']].map(([k,i,t])=>`<button class="${S.tab==k?'on':''}" data-a="tab" data-v="${k}"><b>${i}</b>${T(t)}</button>`).join('');
-if(sheetFn)$('#box').innerHTML=sheetFn();
+if(sheetFn&&!$('#mail')&&!$('#pn'))$('#box').innerHTML=sheetFn();
 tick();save()}
 function tick(){const e=$('#time');if(!e||state!='on')return;const s=(Date.now()-started)/1000|0;e.textContent=T('Тривалість')+' '+[s/3600,s/60%60,s%60].map(n=>String(n|0).padStart(2,'0')).join(':')}
 setInterval(tick,1000);
@@ -325,7 +335,7 @@ else if(a=='close')return shut();
 else if(a=='lang')return open(()=>`<h1>${T('Мова')}</h1>${[['',T('Авто')],...Object.entries(LANGS)].map(([k,t])=>row('setlang',(S.lang||'')==k?'●':'○',t,'','',k)).join('')}${close()}`);
 else if(a=='setlang'){S.lang=v;setLang();shut()}
 else if(a=='adv')return open(()=>adv()+close());
-else if(a=='proto')return choose('Протокол',['Smart (авто)','WireGuard','OpenVPN','Stealth'],'proto');
+else if(a=='proto')return choose('Протокол',window.Native?['Smart (авто)','Reality','TLS']:['Smart (авто)','WireGuard','OpenVPN','Stealth'],'proto');
 else if(a=='nat')return choose('NAT Type',['Тип 2','Тип 3'],'nat');
 else if(a=='split')return choose('Тунелювання',['Вимкнено','Лише вибрані програми','Усі, крім вибраних'],'split');
 else if(a=='set'){const [k,o]=v.split('|');S[k]=o;shut()}
@@ -357,20 +367,38 @@ views.home=()=>{const on=state=='on',w=state=='wait',cur=servers.find(s=>s.id==v
 <button class="orb ${on?'on':w?'wait':''}" data-a="ntoggle" aria-label="${T("З'єднатися")}"><svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3v9M6.3 6.8a8 8 0 1 0 11.4 0"/></svg></button><p id="time" class="mut"></p></div>
 <button class="btn" data-a="ntoggle">${T(on||w?"Від'єднатися":"З'єднатися")}</button>${S.plus?'':row('pay','✨','Krypton Plus','Усі країни та функції')}`};
 views.countries=()=>`<h1>${T('Сервери')}</h1>${servers.map(srv).join('')||`<p class="mut">${T('Серверів поки немає.')}</p>`}<button class="btn" data-a="nadd">${T('Додати свій сервер')}</button><button class="btn ghost" data-a="nrefresh">${T('Оновити список')}</button>`;
-views.settings=()=>`<h1>${T('Налаштування')}</h1><p class="mut">${T('Зміни діють після перепідключення.')}</p>
+let acc={email:'',plus:false,panel:''};
+window.onAccount=a=>{acc=a;if(a.email&&$('#mail'))shut();if(a.plus)S.plus=true;else S.plus=bill.plus;render()};
+const onB=window.onBilling;window.onBilling=b=>{onB(b);if(acc.plus){S.plus=true;render()}};
+views.settings=()=>`<h1>${T('Налаштування')}</h1><div class="card"><b>${T('Обліковий запис')}</b><span class="mut">${esc(acc.email)||T('Гість')} · ${S.plus?'Plus':'Free'}</span><button class="btn" data-a="${acc.email?'nlogout':'nacc'}">${T(acc.email?'Вийти':'Зареєструватися / увійти')}</button></div><p class="mut">${T('Зміни діють після перепідключення.')}</p>
 ${row('sw','🛡️','NetShield','Блокує рекламу, трекери, шкідливі сайти',sw('adblock'),'adblock')}
 ${row('split','🔀','Роздільне тунелювання',S.split)}${S.split!='Вимкнено'?row('napps','📱','Вибрати програми'):''}
 ${row('dns','🌐','Власна DNS',esc(S.dns)||'Вимкнено')}${row('sw','🖨️','LAN-з’єднання','Android 13 і новіші',sw('lan'),'lan')}
 ${row('sw','🔖',"Автоз'єднання",'Під час запуску застосунку',sw('auto'),'auto')}
+${row('proto','🗄️','Протокол',S.proto)}
+${row('sw','🚀','VPN Accelerator',"Пришвидшує встановлення з'єднання (TCP Fast Open)",sw('tfo'),'tfo')}
+${row('sw','🛰️','Альтернативна маршрутизація','Пробувати інші сервери, якщо цей не відповідає',sw('alt'),'alt')}
+${row('sw','6️⃣','Підтримка IPv6','Трафік IPv6 через VPN',sw('ipv6'),'ipv6')}
+${row('nicon','🔳',S.light?'Значок: темний':'Значок: світлий')}${row('nwidget','📲','Віджет','Додати на головний екран')}
+${row('napi','🛠️','Адреса адмінки',esc(acc.panel))}${row('nreport','🐞','Повідомити про проблему')}
 ${row('nvpn','🧯','Постійний VPN і Kill Switch','Налаштовується в Android')}${row('theme','🌗','Тема',S.theme=='dark'?'Темна':'Світла')}
 ${row('nnotif','🔔','Сповіщення')}${row('nhelp','🛟','Центр підтримки')}${row('nlogs','⌨️','Журнали налагодження')}${S.plus?row('manage','✨','Керувати підпискою'):row('pay','✨','Кокон Plus')}`.replace('Кокон Plus','Krypton Plus');
-const sync=()=>N.options(JSON.stringify({adblock:!!S.sw.adblock,lan:!!S.sw.lan,dns:S.dns,split:{'Лише вибрані програми':'only','Усі, крім вибраних':'except'}[S.split]||'off',entry:S.secure?S.entry||'':''}));sync();
+if(S.proto!='Reality'&&S.proto!='TLS')S.proto='Smart (авто)';
+const sync=()=>N.options(JSON.stringify({adblock:!!S.sw.adblock,lan:!!S.sw.lan,dns:S.dns,split:{'Лише вибрані програми':'only','Усі, крім вибраних':'except'}[S.split]||'off',entry:S.secure?S.entry||'':'',protocol:{Reality:'reality',TLS:'tls'}[S.proto]||'',tfo:!!S.sw.tfo,fallback:!!S.sw.alt,ipv6:!!S.sw.ipv6}));sync();
 const match=()=>servers.filter(s=>(S.filter!='p2p'||s.p2p)&&(S.filter!='tor'||s.tor)&&(s.name+' '+(s.country?name(s.country):'')).toLowerCase().includes(q.toLowerCase())).map(srv).join('')||`<p class="mut">${T(servers.length?'Нічого не знайдено.':'Серверів поки немає.')}</p>`;
 const secureBox=()=>`${row('nsecure','🔐','Secure Core','У Secure Core трафік іде через два сервери.',`<span class="sw ${S.secure?'on':''}"></span>`)}${S.secure?row('nentry','🚪','Вхідний сервер',esc(servers.find(s=>s.id==S.entry)?.name||'')||'—'):''}`;
 views.countries=()=>`<h1>${T('Сервери')}</h1><div class="chips">${[['all',T('Всі')],['core','🔐 Secure Core'],['p2p','⇄ P2P'],['tor','🧅 Tor']].map(([k,t])=>`<button class="${S.filter==k?'on':''}" data-a="filter" data-v="${k}">${t}</button>`).join('')}</div>
 ${S.filter=='core'?secureBox():''}<input class="field" id="nq" placeholder="${T('Пошук країни')}" value="${esc(q)}"><div id="nlist">${match()}</div>${servers.filter(s=>s.id.startsWith('own-')).length?`<button class="btn ghost" data-a="ndel">${T('Видалити свій сервер')}</button>`:''}<button class="btn" data-a="nadd">${T('Додати свій сервер')}</button><button class="btn ghost" data-a="nrefresh">${T('Оновити список')}</button>`;
-S.presets=S.presets||[];
-views.profiles=()=>`<h1>${T('Профілі')}</h1>${S.presets.map((p,i)=>row('npro','⭐',esc(p.n),esc(servers.find(s=>s.id==p.id)?.name||'')||T('Автовибір сервера'),'›',i)).join('')||`<p class="mut">${T('Профілів ще немає.')}</p>`}<button class="btn" data-a="nsave">${T('Зберегти поточні налаштування як профіль')}</button>`;
+// Готові профілі додаються один раз; видалені не повертаються.
+if(!S.seeded){S.presets=[['📺','Потокове відео США',{country:'US'}],['🎮','Ігри',{}],['🕶️','Антицензура',{proto:'Reality'}],['🛡️','Максимальна безпека',{adblock:true,secure:true}],['💼','Робота / Школа',{adblock:true}]].map(([i,n,o])=>({i,n,id:'',...o})).concat(S.presets||[]);S.seeded=true}
+const pserver=p=>servers.find(s=>s.id==p.id);
+const pdesc=p=>pserver(p)?esc(pserver(p).name):p.country?`${flag(p.country)} ${name(p.country)}`:'⚡ '+T('Автовибір сервера');
+views.profiles=()=>`<h1>${T('Профілі')}</h1>${S.presets.map((p,i)=>row('npro',p.i||'⭐',T(esc(p.n)),pdesc(p),'⋯',i)).join('')||`<p class="mut">${T('Профілів ще немає.')}</p>`}<button class="btn" data-a="nedit" data-v="-1">${T('Створити профіль')}</button>`;
+function nEditor(i){const p=S.presets[i]||{n:'',id:'',proto:''},opt=(v,t,cur)=>`<option value="${v}" ${v==cur?'selected':''}>${t}</option>`;
+open(()=>`<h1>${T(i<0?'Новий профіль':'Редагування')}</h1><input class="field" id="pn" placeholder="${T('Назва')}" maxlength="30" value="${esc(T(p.n))}">
+<select class="field" id="ps">${opt('','⚡ '+T('Автовибір сервера'),p.id)}${servers.map(s=>opt(esc(s.id),esc(s.name),p.id)).join('')}</select>
+<select class="field" id="pp">${['Smart (авто)','Reality','TLS'].map(x=>opt(x,x,p.proto||'Smart (авто)')).join('')}</select>
+<button class="btn" data-a="nsavep" data-v="${i}">${T('Зберегти')}</button>${close()}`)}
 const snap=()=>({adblock:!!S.sw.adblock,lan:!!S.sw.lan,dns:S.dns,split:S.split,secure:!!S.secure,entry:S.entry||''});
 document.addEventListener('input',e=>{if(e.target.id=='nq'){q=e.target.value;$('#nlist').innerHTML=match()}});
 let started_=false;const onS=window.onServers;window.onServers=l=>{onS(l);if(!started_){started_=true;if(S.sw.auto&&state=='off'&&l.length)N.connect('')}};
@@ -382,6 +410,13 @@ else if(a=='nrefresh')N.refresh();
 else if(a=='nadd'){const v=prompt(T('Вставте посилання vless://'));if(v)N.add(v)}
 else if(a=='nvpn')N.vpnSettings();
 else if(a=='napps')N.pickApps();
+else if(a=='nacc')open(()=>`<h1>${T('Обліковий запис')}</h1><input class="field" id="mail" type="email" autocomplete="email" placeholder="${T('Пошта')}"><input class="field" id="pass" type="password" placeholder="${T('Пароль (від 8 символів)')}"><button class="btn" data-a="nsign" data-v="login">${T('Увійти')}</button><button class="btn ghost" data-a="nsign" data-v="register">${T('Зареєструватися')}</button>${close()}`);
+else if(a=='nsign')N.account(b.dataset.v,$('#mail').value,$('#pass').value);
+else if(a=='nlogout')N.logout();
+else if(a=='napi'){const v=prompt(T('Адреса адмінки'),acc.panel||'https://');if(v!==null)N.panel(v)}
+else if(a=='nicon'){S.light=!S.light;N.icon(S.light);render()}
+else if(a=='nwidget')N.widget();
+else if(a=='nreport')N.report();
 else if(a=='nnotif')N.notifications();
 else if(a=='nlogs')N.logs();
 else if(a=='nhelp')open(()=>`<h1>${T('Центр підтримки')}</h1><p>${T("Додайте сервер посиланням vless://, виберіть його та натисніть «З'єднатися».")}</p>${close()}`);
@@ -390,9 +425,19 @@ else if(a=='nentry')open(()=>`<h1>${T('Вхідний сервер')}</h1>${serv
 else if(a=='nset'){S.entry=b.dataset.v;shut();render()}
 else if(a=='ndel')open(()=>`<h1>${T('Видалити свій сервер')}</h1>${servers.filter(s=>s.id.startsWith('own-')).map(s=>row('nrm','🗑️',esc(s.name),'','',s.id)).join('')}${close()}`);
 else if(a=='nrm'){N.remove(b.dataset.v);shut()}
-else if(a=='nsave'){const n=prompt(T('Назва'));if(n&&n.trim()){const cur=S.pick||'';S.presets.push({n:n.trim().slice(0,30),id:cur,...snap()});render()}}
-else if(a=='npro'){const i=+b.dataset.v,p=S.presets[i];open(()=>`<h1>⭐ ${esc(p.n)}</h1><button class="btn" data-a="nuse" data-v="${i}">${T("З'єднатися")}</button><button class="btn ghost" data-a="nprodel" data-v="${i}">${T('Видалити')}</button>${close()}`)}
-else if(a=='nuse'){const p=S.presets[+b.dataset.v];S.sw.adblock=p.adblock;S.sw.lan=p.lan;S.dns=p.dns;S.split=p.split;S.secure=p.secure;S.entry=p.entry;S.tab='home';shut();render();sync();N.connect(p.id)}
+else if(a=='nedit')nEditor(+b.dataset.v);
+else if(a=='nsavep'){const i=+b.dataset.v,old=S.presets[i],typed=$('#pn').value.trim(),id=$('#ps').value;
+const p={i:'⭐',...(old||snap()),n:old&&typed==T(old.n)?old.n:typed||T('Мій профіль'),id,proto:$('#pp').value};if(id)delete p.country;
+i<0?S.presets.push(p):S.presets[i]=p;shut();render()}
+else if(a=='npro'){const i=+b.dataset.v,p=S.presets[i];open(()=>`<h1>${p.i||'⭐'} ${T(esc(p.n))}</h1><p class="mut">${pdesc(p)}</p><button class="btn" data-a="nuse" data-v="${i}">${T("З'єднатися")}</button>${row('nedit','✏️','Редагувати','','',i)}${row('ndup','📄','Дублювати','','',i)}${row('nprodel','🗑️','Видалити','','',i)}${close()}`)}
+else if(a=='nuse'){const p=S.presets[+b.dataset.v];
+// Профіль змінює лише ті налаштування, які в ньому задані.
+if('adblock' in p)S.sw.adblock=p.adblock;if('lan' in p)S.sw.lan=p.lan;if('dns' in p)S.dns=p.dns;if('split' in p)S.split=p.split;if(p.proto)S.proto=p.proto;
+if('secure' in p){S.secure=p.secure&&servers.length>1;S.entry=p.entry||servers[0]?.id||''}
+const id=pserver(p)?p.id:p.country?servers.find(s=>s.country==p.country)?.id:'';
+if(id===undefined){open(()=>`<h1>${pdesc(p)}</h1><p>${T('Серверів поки немає.')}</p>${close()}`);render()}
+else{S.tab='home';shut();render();sync();N.connect(id)}}
+else if(a=='ndup'){const p=S.presets[+b.dataset.v];S.presets.push({...p,n:T(p.n)+' '+T('(копія)')});shut();render()}
 else if(a=='nprodel'){S.presets.splice(+b.dataset.v,1);shut();render()}
 sync();save()});
 }

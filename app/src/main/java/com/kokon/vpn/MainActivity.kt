@@ -3,6 +3,9 @@ package com.kokon.vpn
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.content.pm.PackageManager
 import android.content.Intent
 import android.net.VpnService
 import android.provider.Settings
@@ -33,7 +36,7 @@ class MainActivity : Activity() {
         web.addJavascriptInterface(Bridge(), "Native")
         web.webChromeClient = WebChromeClient() // нужен для окна ввода ссылки
         web.webViewClient = object : WebViewClient() {
-            override fun onPageFinished(view: WebView, url: String) { loaded = true; send(); sendServers(); sendVpn(); reload() }
+            override fun onPageFinished(view: WebView, url: String) { loaded = true; send(); sendAccount(); sendServers(); sendVpn(); reload(); syncAccount() }
             // Никаких внешних страниц: мост доступен только нашему локальному экрану.
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
         }
@@ -57,6 +60,10 @@ class MainActivity : Activity() {
     private fun sendServers() = js("window.onServers(${Servers.publicJson(this)})")
     private fun sendVpn() = js("window.onVpn('${VpnTunnel.state}',${JSONObject.quote(VpnTunnel.serverId)},${VpnTunnel.lastFailed})")
     private fun reload() = Thread { Servers.refresh(applicationContext); runOnUiThread { if (!isDestroyed) sendServers() } }.start()
+
+    private fun sendAccount() = js("window.onAccount(${Account.json(this)})")
+    private fun syncAccount() = Thread { Account.sync(applicationContext); runOnUiThread { if (!isDestroyed) sendAccount() } }.start()
+    private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
 
     private fun startTunnel() =
         startForegroundService(Intent(this, VpnTunnel::class.java).putExtra(VpnTunnel.IDS, pending.toTypedArray()))
@@ -87,7 +94,7 @@ class MainActivity : Activity() {
     inner class Bridge {
         /** id пустой: перебрать все доступные серверы. */
         @JavascriptInterface fun connect(id: String) = runOnUiThread {
-            val plus = last?.plus == true
+            val plus = last?.plus == true || Account.plus(this@MainActivity)
             // Пока покупки закрыты (VPN_READY=false), Plus-серверы доступны только в отладочной сборке.
             val usable = Servers.all(this@MainActivity).filter { plus || !it.plus || BuildConfig.DEBUG }
             val first = usable.filter { it.id == id }
@@ -112,6 +119,40 @@ class MainActivity : Activity() {
         @JavascriptInterface fun notifications() = runOnUiThread {
             startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                 .putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+        }
+        @JavascriptInterface fun account(action: String, email: String, password: String) {
+            if (action != "login" && action != "register") return
+            Thread {
+                val error = Account.sign(applicationContext, action, email, password)
+                runOnUiThread { if (error.isNotEmpty()) toast(error); if (!isDestroyed) sendAccount() }
+            }.start()
+        }
+        @JavascriptInterface fun logout() = runOnUiThread { Account.logout(this@MainActivity); sendAccount() }
+        @JavascriptInterface fun panel(address: String) = runOnUiThread {
+            if (Account.setPanel(this@MainActivity, address)) { sendAccount(); reload() }
+            else toast("Адрес должен начинаться с https://")
+        }
+        @JavascriptInterface fun icon(light: Boolean) = runOnUiThread {
+            fun set(name: String, on: Boolean) = packageManager.setComponentEnabledSetting(
+                ComponentName(this@MainActivity, "com.kokon.vpn.$name"),
+                if (on) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                PackageManager.DONT_KILL_APP)
+            // Сначала включаем новый значок, чтобы приложение не пропало из списка.
+            set(if (light) "IconLight" else "IconDark", true)
+            set(if (light) "IconDark" else "IconLight", false)
+        }
+        @JavascriptInterface fun widget() = runOnUiThread {
+            val manager = getSystemService(AppWidgetManager::class.java)
+            if (manager.isRequestPinAppWidgetSupported)
+                manager.requestPinAppWidget(ComponentName(this@MainActivity, Widget::class.java), null, null)
+            else toast("Добавьте виджет через главный экран")
+        }
+        @JavascriptInterface fun report() = runOnUiThread {
+            val log = synchronized(VpnTunnel.journal) { VpnTunnel.journal.joinToString("\n") }
+            val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_SUBJECT, "Krypton VPN: проблема")
+                .putExtra(Intent.EXTRA_TEXT, "Android ${android.os.Build.VERSION.RELEASE}\n$log\n\nОпишите проблему:")
+            startActivity(Intent.createChooser(send, null))
         }
         @JavascriptInterface fun disconnect() = runOnUiThread {
             startService(Intent(this@MainActivity, VpnTunnel::class.java).setAction(VpnTunnel.STOP))

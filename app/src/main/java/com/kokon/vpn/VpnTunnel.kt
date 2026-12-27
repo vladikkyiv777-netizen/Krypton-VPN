@@ -40,13 +40,15 @@ class VpnTunnel : VpnService() {
         val usable = if (entryId.isEmpty()) Servers.byIds(this, ids)
             else if (entry == null) emptyList()
             else Servers.byIds(this, ids).filter { it.id != entry.id }
-        note("Подключение, серверов: ${usable.size}")
-        for (server in usable) {
+        val wanted = Options.protocol(this)
+        val matching = usable.filter { wanted.isEmpty() || it.link.contains("security=$wanted") }
+        val queue = if (Options.fallback(this)) matching else matching.take(1)
+        note("Подключение, серверов: ${queue.size}")
+        for (server in queue) {
             try {
-                val config = XrayConfig.build(server.link, entry?.link)
+                val config = XrayConfig.build(server.link, entry?.link, Options.fastOpen(this))
                 val builder = Builder().setSession("Krypton VPN").setMtu(1500)
                     .addAddress("10.10.10.2", 32).addRoute("0.0.0.0", 0)
-                    .addAddress("fd00:10:10::2", 128).addRoute("::", 0)
                 Options.apply(this, builder)
                 val descriptor = builder.establish() ?: throw IllegalStateException("no VPN permission")
                 tun = descriptor

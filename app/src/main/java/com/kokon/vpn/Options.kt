@@ -20,6 +20,11 @@ object Options {
     /** id входного сервера Secure Core или пустая строка. */
     fun entry(c: Context): String = JSONObject(prefs(c).getString("json", "{}")!!).optString("entry")
 
+    private fun json(c: Context) = JSONObject(prefs(c).getString("json", "{}")!!)
+    fun protocol(c: Context): String = json(c).optString("protocol")
+    fun fastOpen(c: Context) = json(c).optBoolean("tfo")
+    fun fallback(c: Context) = json(c).optBoolean("fallback", true)
+
     fun apply(c: Context, builder: VpnService.Builder) {
         val o = JSONObject(prefs(c).getString("json", "{}")!!)
         val custom = o.optString("dns").trim()
@@ -29,6 +34,8 @@ object Options {
             else -> listOf("1.1.1.1", "8.8.8.8")
         }
         dns.forEach { builder.addDnsServer(it) }
+        // Без адреса IPv6 Android не выпускает IPv6-трафик мимо VPN.
+        if (o.optBoolean("ipv6", true)) builder.addAddress("fd00:10:10::2", 128).addRoute("::", 0)
 
         if (o.optBoolean("lan") && Build.VERSION.SDK_INT >= 33) {
             listOf("10.0.0.0" to 8, "172.16.0.0" to 12, "192.168.0.0" to 16).forEach { (address, bits) ->

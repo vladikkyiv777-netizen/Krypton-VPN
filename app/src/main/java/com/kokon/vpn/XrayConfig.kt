@@ -10,13 +10,16 @@ object XrayConfig {
     private fun arr(vararg v: Any) = JSONArray().apply { v.forEach { put(it) } }
 
     /** entry: первый сервер цепочки (Secure Core), трафик идёт entry -> link. */
-    fun build(link: String, entry: String? = null): String {
+    fun build(link: String, entry: String? = null, fastOpen: Boolean = false): String {
         val exit = outbound(link, "proxy")
         val outbounds = arr(exit)
         if (entry != null) {
             exit.getJSONObject("streamSettings").put("sockopt", obj("dialerProxy" to "entry"))
             outbounds.put(outbound(entry, "entry"))
         }
+        // TCP Fast Open касается только соединения, выходящего с телефона.
+        val first = outbounds.getJSONObject(outbounds.length() - 1).getJSONObject("streamSettings")
+        if (fastOpen) first.put("sockopt", obj("tcpFastOpen" to true))
         val tun = obj("tag" to "tun", "protocol" to "tun",
             "settings" to obj("name" to "xray0", "MTU" to 1500))
         return obj("log" to obj("loglevel" to "warning"), "inbounds" to arr(tun), "outbounds" to outbounds).toString()
