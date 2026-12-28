@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Админка и список серверов Krypton. Только стандартная библиотека.
 Запуск: ADMIN_PASSWORD='длинный-пароль' python3 server.py  (слушает 127.0.0.1:8080, HTTPS даёт Caddy)"""
-import base64, hashlib, hmac, html, json, os, secrets, socket, threading, time, uuid
+import base64, calendar, hashlib, hmac, html, json, os, re, secrets, socket, subprocess, tempfile, threading, time, uuid
+import urllib.error, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import quote, parse_qs, urlsplit
+from urllib.parse import quote, parse_qs, urlencode, urlsplit
 
 PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
 DB = os.environ.get("DB_FILE", "servers.json")
@@ -19,6 +20,122 @@ AUDIT = os.path.join(DATA, "audit.log")
 TOTP = os.path.join(DATA, "totp.key")  # если файл удалить на сервере, 2FA выключится
 PENDING = {}  # 2FA, ещё не подтверждённая кодом
 NODES = {}  # адрес VPN-сервера -> последний отчёт агента
+PLAY_KEY = os.path.join(DATA, "play.json")  # ключ сервисного аккаунта Google, вставляется в админке
+PACKAGE, PRODUCT = "com.kryptonvpn.app", "krypton_plus"
+ACCESS = {}  # временный токен Google
+
+def google(url, data=None, headers={}):
+    """Запрос к Google. Возвращает разобранный JSON."""
+    with urllib.request.urlopen(urllib.request.Request(url, data, headers), timeout=15) as reply:
+        body = reply.read()
+    return json.loads(body) if body else {}
+
+def play_key():
+    try:
+        with open(PLAY_KEY, encoding="utf-8") as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return None
+
+def access_token(key):
+    """Вход сервисного аккаунта: подписанный JWT обменивается на токен на один час."""
+    now = int(time.time())
+    if ACCESS.get("email") == key["client_email"] and ACCESS["until"] > now + 60:
+        return ACCESS["token"]
+    part = lambda v: base64.urlsafe_b64encode(v if isinstance(v, bytes) else json.dumps(v).encode()).rstrip(b"=")
+    text = part({"alg": "RS256", "typ": "JWT"}) + b"." + part({
+        "iss": key["client_email"], "scope": "https://www.googleapis.com/auth/androidpublisher",
+        "aud": "https://oauth2.googleapis.com/token", "iat": now, "exp": now + 3600})
+    with tempfile.NamedTemporaryFile("w", dir=DATA) as pem:  # права 0600, удаляется сразу
+        pem.write(key["private_key"])
+        pem.flush()
+        sign = subprocess.run(["openssl", "dgst", "-sha256", "-sign", pem.name], input=text,
+                              capture_output=True, check=True).stdout
+    form = urlencode({"grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
+                      "assertion": (text + b"." + part(sign)).decode()}).encode()
+    reply = google("https://oauth2.googleapis.com/token", form)
+    ACCESS.update(email=key["client_email"], token=reply["access_token"], until=now + 3600)
+    return ACCESS["token"]
+
+def check_purchase(purchase):
+    """Спрашивает Google о покупке: (до какого времени оплачено, старый токен). 0 = доступа нет."""
+    auth = {"Authorization": "Bearer " + access_token(play_key())}
+    app = f"https://androidpublisher.googleapis.com/androidpublisher/v3/applications/{PACKAGE}/purchases"
+    info = google(f"{app}/subscriptionsv2/tokens/{quote(purchase, safe='')}", headers=auth)
+    until = 0
+    # отменённая подписка действует до конца оплаченного срока
+    if info.get("subscriptionState") in ("SUBSCRIPTION_STATE_ACTIVE", "SUBSCRIPTION_STATE_IN_GRACE_PERIOD",
+                                         "SUBSCRIPTION_STATE_CANCELED"):
+        for item in info.get("lineItems", []):
+            if item.get("productId") == PRODUCT and item.get("expiryTime"):
+                until = max(until, calendar.timegm(time.strptime(item["expiryTime"][:19], "%Y-%m-%dT%H:%M:%S")))
+    if until and info.get("acknowledgementState") == "ACKNOWLEDGEMENT_STATE_PENDING":
+        # без подтверждения в течение трёх дней Google возвращает деньги
+        google(f"{app}/subscriptions/{PRODUCT}/tokens/{quote(purchase, safe='')}:acknowledge", b"{}",
+               auth | {"Content-Type": "application/json"})
+    return until, info.get("linkedPurchaseToken", "")
+
+def is_plus(user):
+    """Plus выдан вручную или оплачен в Google Play (час запаса на продление)."""
+    return bool(user["plus"] or user.get("play", {}).get("until", 0) > time.time() - 3600)
+
+def claim(email, purchase):
+    """Привязывает покупку к аккаунту. Возвращает (код, ответ)."""
+    if not re.fullmatch(r"[A-Za-z0-9._~-]{10,2000}", purchase):
+        return 400, {"error": "Неверный запрос"}
+    if not play_key():
+        return 503, {"error": "Google Play ещё не настроен в админке"}
+    taken = {"error": "Эта подписка уже привязана к другому аккаунту"}
+    if any(m != email and u.get("play", {}).get("token") == purchase for m, u in load_users().items()):
+        return 409, taken
+    try:
+        until, old = check_purchase(purchase)
+    except (urllib.error.URLError, OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
+        print("Google Play:", error)
+        return 502, {"error": "Не удалось проверить покупку, повторим позже"}
+    with LOCK:
+        users = load_users()
+        if email not in users:
+            return 401, {"error": "Войдите заново"}
+        for mail, other in users.items():
+            token = other.get("play", {}).get("token")
+            if mail != email and token == purchase:
+                return 409, taken
+            if old and token == old:  # подписку заменили новой
+                del other["play"]
+        if until:
+            users[email]["play"] = {"token": purchase, "until": until, "last": until, "checked": time.time()}
+            save_users(users)
+    return 200, {"plus": is_plus(users[email])}
+
+def recheck():
+    """Продления, отмены и возвраты: раз в 6 часов и около конца срока."""
+    now = time.time()
+    for email, user in load_users().items():
+        play = user.get("play")
+        if not play or not play_key() or now - play["last"] > 60 * 86400:  # токен живёт 60 дней после срока
+            continue
+        if now - play["checked"] < (600 if play["until"] - now < 3600 else 6 * 3600):
+            continue
+        try:
+            until = check_purchase(play["token"])[0]
+        except Exception as error:  # сеть или Google: оставляем прежний срок
+            print("Google Play:", error)
+            continue
+        with LOCK:
+            users = load_users()
+            current = users.get(email, {}).get("play")
+            if current and current["token"] == play["token"]:
+                current.update(until=until, last=until or current["last"], checked=now)
+                save_users(users)
+
+def rechecker():
+    while True:
+        try:
+            recheck()
+        except Exception as error:
+            print("Google Play:", error)
+        time.sleep(600)
 
 def load():
     try:
@@ -105,7 +222,7 @@ def visible(scheme, token):
             continue
         link = r["link"]
         if r.get("personal"):
-            if not user or (r["plus"] and not user["plus"]):
+            if not user or (r["plus"] and not is_plus(user)):
                 continue
             u = urlsplit(link)
             key = user["uuid"] if u.scheme == "vless" else user["uuid"][:8] + ":" + user["uuid"]
@@ -121,7 +238,7 @@ def node_users(host):
         return []
     plus_only = all(r["plus"] for r in rows)
     return [u["uuid"] for u in load_users().values()
-            if "uuid" in u and not u.get("blocked") and (u["plus"] or not plus_only)]
+            if "uuid" in u and not u.get("blocked") and (is_plus(u) or not plus_only)]
 
 def account(action, email, password):
     """Возвращает (код, ответ). Пароли хранятся только в виде scrypt-хэша."""
@@ -146,7 +263,7 @@ def account(action, email, password):
         # лишние устройства выходят из аккаунта, начиная с самого старого
         user["tokens"] = (user.get("tokens", []) + [token_hash(token)])[-user.get("devices", 5):]
         save_users(users)
-    return 200, {"token": token, "email": email, "plus": user["plus"]}
+    return 200, {"token": token, "email": email, "plus": is_plus(user)}
 
 def check(country, name, link):
     if not (len(country) == 2 and country.isascii() and country.isalpha()):
@@ -161,7 +278,7 @@ def check(country, name, link):
     return "" if ok else "Нужна ссылка vless://UUID@адрес:порт?... или https://логин:пароль@домен:порт (для Chrome)"
 
 MESSAGES = {"added": "Сервер добавлен", "saved": "Изменения сохранены", "deleted": "Удалено", "toggled": "Готово",
-            "user": "Пользователь создан", "2fa": "Вход с кодом включён", "no2fa": "Вход с кодом выключен", "password": "Пароль изменён, пользователю нужно войти заново",
+            "user": "Пользователь создан", "play": "Ключ Google принят", "2fa": "Вход с кодом включён", "no2fa": "Вход с кодом выключен", "password": "Пароль изменён, пользователю нужно войти заново",
             "short": "Пароль: от 8 до 128 символов"}
 
 def shell(body):
@@ -169,7 +286,7 @@ def shell(body):
 <title>Krypton: админка</title><style>
 body{{font:15px system-ui;background:#070a1a;color:#eef0ff;max-width:1100px;margin:auto;padding:16px}}
 h1,h2{{margin:18px 0 10px}}header{{display:flex;justify-content:space-between;align-items:center}}
-input,button,.btn{{font:inherit;padding:8px 11px;border-radius:9px;border:1px solid #a855f7;background:#10142b;color:#fff;text-decoration:none}}
+input,textarea,button,.btn{{font:inherit;padding:8px 11px;border-radius:9px;border:1px solid #a855f7;background:#10142b;color:#fff;text-decoration:none}}
 button,.btn{{background:#3b1578;cursor:pointer;display:inline-block}}
 .card{{background:#0e1230;border:1px solid #232857;border-radius:14px;padding:14px;margin:12px 0;overflow-x:auto}}
 .stats{{display:flex;flex-wrap:wrap;gap:10px}}.stats div{{flex:1;min-width:130px;background:#0e1230;border:1px solid #232857;border-radius:14px;padding:12px}}
@@ -189,6 +306,21 @@ def node_state(host):
     busy = n["load"] > 90 or n["memory"] > 90 or n["disk"] > 90
     return (f"<span class={'warn' if busy else 'ok'}>●</span> CPU {n['load']}% · память {n['memory']}% · диск {n['disk']}%"
             f"<br><span class=mut>трафик с запуска: {n['traffic']:.1f} ГБ</span>")
+
+def play_note(user):
+    until = user.get("play", {}).get("until", 0)
+    if not user.get("play"):
+        return ""
+    return f"<br><span class=mut>Google Play {'до ' + time.strftime('%d.%m.%Y', time.localtime(until)) if until > time.time() else 'не активна'}</span>"
+
+def play_block(hidden):
+    key = play_key()
+    if key:
+        return f"""<p class=ok>Настроено: {html.escape(key['client_email'])}</p><form method=post action=/admin class=row>{hidden}
+<button name=action value=playoff onclick="return confirm('Удалить ключ?')">Удалить ключ</button></form>"""
+    return f"""<p class=mut>Вставьте содержимое JSON-ключа сервисного аккаунта. Без него покупки не проверяются.</p>
+<form method=post action=/admin class=grid>{hidden}<textarea class=wide name=key rows=4 required></textarea>
+<button name=action value=playkey>Сохранить ключ</button></form>"""
 
 def login_page(error=""):
     return shell(f"""<div class=card style="max-width:340px;margin:60px auto"><h2>Krypton: вход</h2>
@@ -233,7 +365,7 @@ def page(error="", message="", edit="", query="", check_now=False, host=""):
     for mail, u in users.items():
         if query.lower() not in mail:
             continue
-        people += f"""<tr><td>{e(mail)}</td><td>{'Plus' if u['plus'] else 'Free'}{' до ' + '.'.join(u['plus_until'].split('-')[::-1]) if u.get('plus_until') else ''}</td>
+        people += f"""<tr><td>{e(mail)}</td><td>{'Plus' if is_plus(u) else 'Free'}{' до ' + '.'.join(u['plus_until'].split('-')[::-1]) if u.get('plus_until') else ''}{play_note(u)}</td>
 <td>{'<span class=bad>заблокирован</span>' if u.get('blocked') else '<span class=ok>активен</span>'}</td><td>{e(u.get('created', '—'))}</td><td>{len(u.get('tokens', []))} из {u.get('devices', 5)}</td>
 <td><form method=post action=/admin class=row>{hidden}<input type=hidden name=email value="{e(mail)}">
 <button name=action value=userplus>{'Забрать Plus' if u['plus'] else 'Дать Plus'}</button>
@@ -245,7 +377,7 @@ def page(error="", message="", edit="", query="", check_now=False, host=""):
 <button name=action value=userdel onclick="return confirm('Удалить пользователя?')">Удалить</button></form></td></tr>"""
     stats = "".join(f"<div><b>{n}</b><span class=mut>{t}</span></div>" for t, n in (
         ("серверов", len(servers)), ("стран", len({r['country'] for r in servers if r['on']})),
-        ("пользователей", len(users)), ("с Plus", sum(u['plus'] for u in users.values())),
+        ("пользователей", len(users)), ("с Plus", sum(is_plus(u) for u in users.values())),
         ("заблокировано", sum(bool(u.get('blocked')) for u in users.values()))))
     return shell(f"""<header><h1>Krypton</h1><form method=post action=/admin class=row>{hidden}<button name=action value=logout>Выйти</button></form></header>
 <p class=bad>{e(error)}</p><p class=ok>{e(MESSAGES.get(message, ''))}</p><div class=stats>{stats}</div>
@@ -265,6 +397,7 @@ def page(error="", message="", edit="", query="", check_now=False, host=""):
 <h2>Создать пользователя</h2><form method=post action=/admin class=row>{hidden}<input type=email name=email placeholder="Почта" required>
 <input name=password placeholder="Пароль (от 8 символов)" autocomplete=off required><label><input type=checkbox name=plus> Plus</label>
 <button name=action value=usercreate>Создать</button></form></div>
+<div class=card><h2>Google Play</h2>{play_block(hidden)}</div>
 <div class=card><h2>Защита и копии</h2>{security(hidden)}
 <p><a class=btn href=/admin/backup>Скачать резервную копию</a> <span class=mut>Внутри ключи серверов и хэши паролей, храните в секрете.</span></p></div>
 <div class=card><h2>Журнал действий</h2>{''.join(f'<div>{e(line)}</div>' for line in history()) or '<p class=mut>Пока пусто.</p>'}</div>
@@ -299,6 +432,24 @@ def admin_action(f):
         with open(os.open(TOTP, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as out:
             out.write(PENDING.pop("secret"))
         return "2fa", ""
+    if action == "playoff":
+        os.remove(PLAY_KEY)
+        ACCESS.clear()
+        return "deleted", ""
+    if action == "playkey":
+        try:
+            key = json.loads(f.get("key", ""))
+            if not (key["type"] == "service_account" and key["client_email"] and "PRIVATE KEY" in key["private_key"]):
+                raise ValueError
+            ACCESS.clear()
+            access_token(key)  # сразу проверяем, что Google принимает ключ
+        except (ValueError, KeyError, TypeError):
+            return "", "Это не JSON-ключ сервисного аккаунта"
+        except (urllib.error.URLError, OSError, subprocess.CalledProcessError):
+            return "", "Google не принял ключ"
+        with open(os.open(PLAY_KEY, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as out:
+            json.dump(key, out)
+        return "play", ""
     with LOCK:
         if action in ("add", "save"):
             country, name, link = f.get("country", "").upper(), f.get("name", ""), f.get("link", "")
@@ -426,6 +577,24 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(400, {"error": "Неверный запрос"})
         self.send_json(*account(self.path.rsplit("/", 1)[1], email, password))
 
+    def api_play(self):
+        key, now = "play " + self.ip(), time.time()
+        recent = [t for t in HITS.get(key, []) if now - t < 600]
+        if len(recent) >= 30:
+            return self.send_json(429, {"error": "Слишком много попыток, подождите"})
+        HITS[key] = recent + [now]
+        email, user = find_user(self.headers.get("Authorization", "").removeprefix("Bearer "))
+        if not user:
+            return self.send_json(401, {"error": "Войдите заново"})
+        try:
+            size = int(self.headers.get("Content-Length") or 0)
+            if not 0 < size <= 4096:
+                raise ValueError
+            purchase = str(json.loads(self.rfile.read(size))["purchaseToken"])
+        except (ValueError, KeyError, TypeError):
+            return self.send_json(400, {"error": "Неверный запрос"})
+        self.send_json(*claim(email, purchase))
+
     def node_report(self):
         token = self.headers.get("Authorization", "").removeprefix("Bearer ")
         if not NODE_KEY or not hmac.compare_digest(token.encode(), NODE_KEY.encode()):
@@ -448,7 +617,7 @@ class Handler(BaseHTTPRequestHandler):
             email, user = find_user(token)
             if not user:
                 return self.send_json(401, {"error": "Войдите заново"})
-            return self.send_json(200, {"email": email, "plus": user["plus"]})
+            return self.send_json(200, {"email": email, "plus": is_plus(user)})
         if self.path.startswith("/api/node?host="):
             if not NODE_KEY or not hmac.compare_digest(token.encode(), NODE_KEY.encode()):
                 return self.send_json(401, {"error": "Неверный ключ сервера"})
@@ -458,7 +627,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/chrome":
             # без личного ключа Plus-серверы отдаются только аккаунту с Plus
             user = find_user(token)[1]
-            plus = bool(user and user["plus"] and not user.get("blocked"))
+            plus = bool(user and is_plus(user) and not user.get("blocked"))
             return self.send_json(200, [r for r in visible("https://", token) if plus or not r["plus"]])
         if self.path == "/admin/backup" and self.session():
             audit("скачана резервная копия")
@@ -477,6 +646,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.path in ("/api/register", "/api/login"):
             return self.api_account()
+        if self.path == "/api/play":
+            return self.api_play()
         if self.path == "/api/node/status":
             return self.node_report()
         if self.path not in ("/admin", "/admin/login"):
@@ -506,4 +677,5 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     if len(PASSWORD) < 12:
         raise SystemExit("Задайте ADMIN_PASSWORD длиной не меньше 12 символов")
+    threading.Thread(target=rechecker, daemon=True).start()
     ThreadingHTTPServer(("127.0.0.1", int(os.environ.get("PORT", 8080))), Handler).serve_forever()

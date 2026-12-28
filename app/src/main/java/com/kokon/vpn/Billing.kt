@@ -5,7 +5,7 @@ import com.android.billingclient.api.*
 
 /** Подписка через Google Play. Данные карты приложение не видит. */
 class Billing(private val activity: Activity, private val onState: (State) -> Unit) : PurchasesUpdatedListener {
-    data class State(val plus: Boolean = false, val price: String = "", val trial: Boolean = false, val canBuy: Boolean = false)
+    data class State(val plus: Boolean = false, val price: String = "", val trial: Boolean = false, val canBuy: Boolean = false, val token: String = "")
 
     private var state = State()
     private var details: ProductDetails? = null
@@ -75,7 +75,7 @@ class Billing(private val activity: Activity, private val onState: (State) -> Un
     }
 
     private fun handle(purchases: List<Purchase>) {
-        // PENDING не даёт доступа. Перед релизом добавьте проверку purchaseToken на своём сервере.
+        // PENDING не даёт доступа. Токен покупки проверяет сервер (Account.purchase).
         val active = purchases.filter { PRODUCT_ID in it.products && it.purchaseState == Purchase.PurchaseState.PURCHASED }
         // Без подтверждения в течение 3 дней Google возвращает деньги.
         active.filterNot { it.isAcknowledged }.forEach {
@@ -83,7 +83,7 @@ class Billing(private val activity: Activity, private val onState: (State) -> Un
                 AcknowledgePurchaseParams.newBuilder().setPurchaseToken(it.purchaseToken).build()
             ) {}
         }
-        state = state.copy(plus = active.isNotEmpty())
+        state = state.copy(plus = active.isNotEmpty(), token = active.firstOrNull()?.purchaseToken.orEmpty())
         publish()
     }
 

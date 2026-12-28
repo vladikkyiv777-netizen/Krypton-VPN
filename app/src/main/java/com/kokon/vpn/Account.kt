@@ -70,6 +70,20 @@ object Account {
         } catch (e: Exception) { }
     }
 
+    /** Сервер проверяет покупку в Google и выдаёт Plus аккаунту. Не из главного потока. */
+    fun purchase(c: Context, purchaseToken: String): String? {
+        val token = token(c) ?: return null
+        return try {
+            val (code, reply) = request("${base(c)}/play", JSONObject().put("purchaseToken", purchaseToken), token)
+            if (code == 200) {
+                prefs(c).edit().putBoolean("plus", reply.getBoolean("plus")).apply()
+                ""
+            } else reply.optString("error", "HTTP $code")
+        } catch (e: Exception) {
+            null // нет связи: попробуем при следующем открытии
+        }
+    }
+
     fun plus(c: Context) = prefs(c).getBoolean("plus", false)
     fun logout(c: Context) = prefs(c).edit().remove("email").remove("token").remove("plus").apply()
 }

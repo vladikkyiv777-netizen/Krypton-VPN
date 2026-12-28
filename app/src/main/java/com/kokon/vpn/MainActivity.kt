@@ -40,7 +40,7 @@ class MainActivity : Activity() {
             // Никаких внешних страниц: мост доступен только нашему локальному экрану.
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
         }
-        billing = Billing(this) { last = it; send() }
+        billing = Billing(this) { last = it; send(); claim() }
         setContentView(web)
         web.loadUrl("file:///android_asset/index.html")
         billing.start()
@@ -60,6 +60,25 @@ class MainActivity : Activity() {
     private fun sendServers() = js("window.onServers(${Servers.publicJson(this)})")
     private fun sendVpn() = js("window.onVpn('${VpnTunnel.state}',${JSONObject.quote(VpnTunnel.serverId)},${VpnTunnel.lastFailed})")
     private fun reload() = Thread { Servers.refresh(applicationContext); runOnUiThread { if (!isDestroyed) sendServers() } }.start()
+
+    private var claimed = ""
+
+    /** Передаёт покупку серверу: один раз для пары «аккаунт + покупка», при ошибке повторит позже. */
+    private fun claim() {
+        val purchase = last?.token.orEmpty()
+        val account = Account.token(this) ?: return
+        if (purchase.isEmpty() || claimed == account + purchase) return
+        claimed = account + purchase
+        Thread {
+            val error = Account.purchase(applicationContext, purchase)
+            runOnUiThread {
+                if (error != "") claimed = ""
+                if (isDestroyed) return@runOnUiThread
+                if (!error.isNullOrEmpty()) toast(error)
+                if (error == "") { sendAccount(); reload() }
+            }
+        }.start()
+    }
 
     private fun sendAccount() = js("window.onAccount(${Account.json(this)})")
     private fun syncAccount() = Thread { Account.sync(applicationContext); runOnUiThread { if (!isDestroyed) sendAccount() } }.start()
@@ -124,7 +143,7 @@ class MainActivity : Activity() {
             if (action != "login" && action != "register") return
             Thread {
                 val error = Account.sign(applicationContext, action, email, password)
-                runOnUiThread { if (error.isNotEmpty()) toast(error); if (!isDestroyed) { sendAccount(); if (error.isEmpty()) reload() } }
+                runOnUiThread { if (error.isNotEmpty()) toast(error); if (!isDestroyed) { sendAccount(); if (error.isEmpty()) { reload(); claim() } } }
             }.start()
         }
         @JavascriptInterface fun logout() = runOnUiThread { Account.logout(this@MainActivity); Servers.forget(this@MainActivity); sendAccount(); sendServers(); reload() }
