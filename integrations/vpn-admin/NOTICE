@@ -1,0 +1,6 @@
+xray-reality.patch modifies the Xray provider of https://github.com/ks-tool/vpn-agent
+(Copyright © 2026 Alexey Shulutkov, Apache License 2.0, see LICENSE),
+base commit 382f4bfeb8883e8b123b40304e4da08651f54521.
+
+Changes by the Krypton project: VLESS+Reality with the Vision flow for interfaces,
+host-side key generation, and blocking of private networks on Reality listeners.

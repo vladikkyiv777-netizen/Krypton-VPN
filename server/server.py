@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """Админка и список серверов Krypton. Только стандартная библиотека.
 Запуск: ADMIN_PASSWORD='длинный-пароль' python3 server.py  (слушает 127.0.0.1:8080, HTTPS даёт Caddy)"""
-import base64, calendar, hashlib, hmac, html, json, os, re, secrets, socket, subprocess, tempfile, threading, time, uuid
+import base64, calendar, hashlib, hmac, html, json, os, re, secrets, socket, subprocess, sys, tempfile, threading, time, uuid
 import urllib.error, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import quote, parse_qs, urlencode, urlsplit
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # запуск с -I не добавляет папку скрипта
+import bridge
 
 PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
 DB = os.environ.get("DB_FILE", "servers.json")
@@ -78,6 +81,8 @@ def check_purchase(purchase):
 def is_plus(user):
     """Plus выдан вручную или оплачен в Google Play (час запаса на продление)."""
     return bool(user["plus"] or user.get("play", {}).get("until", 0) > time.time() - 3600)
+
+BRIDGE = bridge.Bridge(os.path.join(DATA, "vpnadmin.json"), lambda: load_users(), is_plus)
 
 def claim(email, purchase):
     """Привязывает покупку к аккаунту. Возвращает (код, ответ)."""
@@ -213,7 +218,7 @@ def find_user(token):
 
 def visible(scheme, token):
     """Серверы для пользователя. В личных вместо общего ключа подставляется ключ аккаунта."""
-    user = find_user(token)[1]
+    email, user = find_user(token)
     if user and user.get("blocked"):
         user = None
     out = []
@@ -229,6 +234,8 @@ def visible(scheme, token):
             link = u._replace(netloc=quote(key, safe=":") + "@" + u.netloc.rsplit("@", 1)[1]).geturl()
         out.append({k: r[k] for k in ("id", "country", "name", "plus")}
                    | {"link": link, "p2p": r.get("p2p", False), "tor": r.get("tor", False)})
+    if user and scheme == "vless://":
+        out += BRIDGE.rows(email, user)  # серверы из vpn-admin
     return out
 
 def node_users(host):
@@ -397,6 +404,7 @@ def page(error="", message="", edit="", query="", check_now=False, host=""):
 <h2>Создать пользователя</h2><form method=post action=/admin class=row>{hidden}<input type=email name=email placeholder="Почта" required>
 <input name=password placeholder="Пароль (от 8 символов)" autocomplete=off required><label><input type=checkbox name=plus> Plus</label>
 <button name=action value=usercreate>Создать</button></form></div>
+<div class=card><h2>vpn-admin (главная панель)</h2><p>{e(BRIDGE.status) if BRIDGE.api else 'Не подключена. Подключается командой setup-vpnadmin.sh.'}</p></div>
 <div class=card><h2>Google Play</h2>{play_block(hidden)}</div>
 <div class=card><h2>Защита и копии</h2>{security(hidden)}
 <p><a class=btn href=/admin/backup>Скачать резервную копию</a> <span class=mut>Внутри ключи серверов и хэши паролей, храните в секрете.</span></p></div>
@@ -575,7 +583,9 @@ class Handler(BaseHTTPRequestHandler):
             email, password = str(body["email"]), str(body["password"])
         except (ValueError, KeyError, TypeError):
             return self.send_json(400, {"error": "Неверный запрос"})
-        self.send_json(*account(self.path.rsplit("/", 1)[1], email, password))
+        code, value = account(self.path.rsplit("/", 1)[1], email, password)
+        BRIDGE.wake.set()
+        self.send_json(code, value)
 
     def api_play(self):
         key, now = "play " + self.ip(), time.time()
@@ -593,7 +603,9 @@ class Handler(BaseHTTPRequestHandler):
             purchase = str(json.loads(self.rfile.read(size))["purchaseToken"])
         except (ValueError, KeyError, TypeError):
             return self.send_json(400, {"error": "Неверный запрос"})
-        self.send_json(*claim(email, purchase))
+        code, value = claim(email, purchase)
+        BRIDGE.wake.set()
+        self.send_json(code, value)
 
     def node_report(self):
         token = self.headers.get("Authorization", "").removeprefix("Bearer ")
@@ -623,6 +635,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(401, {"error": "Неверный ключ сервера"})
             return self.send_json(200, {"users": node_users(self.path.split("=", 1)[1])})
         if self.path == "/api/servers":
+            email = find_user(token)[0]
+            if email:
+                BRIDGE.wait_for(email)
             return self.send_json(200, visible("vless://", token))
         if self.path == "/api/chrome":
             # без личного ключа Plus-серверы отдаются только аккаунту с Plus
@@ -668,6 +683,7 @@ class Handler(BaseHTTPRequestHandler):
             SESSIONS.pop(session, None)
             return self.reply(303, "", extra=[("Location", "/admin"), self.cookie("", 0)])
         message, error = admin_action(f)
+        BRIDGE.wake.set()
         if not error and f.get("action") != "totpnew":
             audit(f"{f.get('action')} {f.get('email') or f.get('name') or f.get('id', '')}")
         if error:
@@ -678,4 +694,5 @@ if __name__ == "__main__":
     if len(PASSWORD) < 12:
         raise SystemExit("Задайте ADMIN_PASSWORD длиной не меньше 12 символов")
     threading.Thread(target=rechecker, daemon=True).start()
+    BRIDGE.start()
     ThreadingHTTPServer(("127.0.0.1", int(os.environ.get("PORT", 8080))), Handler).serve_forever()

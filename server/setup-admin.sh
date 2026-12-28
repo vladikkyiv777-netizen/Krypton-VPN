@@ -15,7 +15,8 @@ id krypton >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbi
 install -d -m 755 /opt/krypton
 install -d -m 700 -o krypton -g krypton /var/lib/krypton
 curl -fsSL "$RAW/server.py" -o /opt/krypton/server.py
-chmod 644 /opt/krypton/server.py
+curl -fsSL "$RAW/bridge.py" -o /opt/krypton/bridge.py
+chmod 644 /opt/krypton/server.py /opt/krypton/bridge.py
 # Пароль создаётся один раз и переживает повторный запуск (так обновляется админка).
 [ -s /etc/krypton.env ] || (umask 077; echo "ADMIN_PASSWORD=$(openssl rand -hex 12)" > /etc/krypton.env)
 
@@ -39,7 +40,10 @@ UNIT
 
 # Порт 443 может занимать Xray, поэтому HTTPS на 8443, а сертификат проверяется через порт 80.
 [ -s /etc/caddy/Caddyfile ] && cp /etc/caddy/Caddyfile "/etc/caddy/Caddyfile.bak.$(date +%s)"
+install -d -m 755 /etc/caddy/conf.d
 cat > /etc/caddy/Caddyfile <<CADDY
+import /etc/caddy/conf.d/*.caddy
+
 https://$DOMAIN:$PORT {
 	tls {
 		issuer acme {

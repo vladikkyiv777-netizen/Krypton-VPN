@@ -1,0 +1,42 @@
+name: vpn-admin Xray provider
+
+on:
+  push:
+    branches: [main]
+    paths: ["integrations/vpn-admin/**", ".github/workflows/provider.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch upstream and apply the Reality patch
+        run: |
+          git clone https://github.com/ks-tool/vpn-agent.git upstream
+          cd upstream
+          git checkout 382f4bfeb8883e8b123b40304e4da08651f54521
+          git apply ../integrations/vpn-admin/xray-reality.patch
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: upstream/go.mod
+          cache: false
+      - name: Test and build
+        working-directory: upstream
+        run: |
+          go test ./providers/xray/ ./providers/proxy/
+          for arch in amd64 arm64; do
+            CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -ldflags '-s -w -X main.version=v2.0.0-reality' \
+              -o ../out/vpn-provider-xray-linux-$arch ./providers/xray/cmd
+          done
+          cp ../integrations/vpn-admin/LICENSE ../integrations/vpn-admin/NOTICE ../out/
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view vpn-provider-xray >/dev/null 2>&1 ||
+            gh release create vpn-provider-xray --title "vpn-admin Xray provider with Reality" --notes "See NOTICE." --latest=false
+          gh release upload vpn-provider-xray out/* --clobber

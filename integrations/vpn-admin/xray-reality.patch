@@ -1,0 +1,357 @@
+diff --git a/providers/proxy/adapter.go b/providers/proxy/adapter.go
+index 950931d..30ceb5a 100644
+--- a/providers/proxy/adapter.go
++++ b/providers/proxy/adapter.go
+@@ -63,3 +63,9 @@ type Adapter interface {
+ 	RenderServer(json.RawMessage, []Peer, []Route, string) (CoreConfig, error)
+ 	RenderClient(json.RawMessage, Peer, string) (string, error)
+ }
++
++// StatefulClientRenderer is implemented by adapters whose client links depend
++// on data generated on the host, such as Reality keys.
++type StatefulClientRenderer interface {
++	RenderClientState(raw json.RawMessage, peer Peer, endpoint, stateDir string) (string, error)
++}
+diff --git a/providers/proxy/provider.go b/providers/proxy/provider.go
+index 2acc7b0..127ff38 100644
+--- a/providers/proxy/provider.go
++++ b/providers/proxy/provider.go
+@@ -332,7 +332,13 @@ func (p *Provider) Action(ctx context.Context, item models.Resource, action stri
+ 		if err != nil {
+ 			return models.ActionResult{}, err
+ 		}
+-		config, err := p.adapter.RenderClient(interfaceItem.Spec, Peer{Resource: item, Spec: spec, Secret: secret}, input.Endpoint)
++		client := Peer{Resource: item, Spec: spec, Secret: secret}
++		var config string
++		if stateful, ok := p.adapter.(StatefulClientRenderer); ok {
++			config, err = stateful.RenderClientState(interfaceItem.Spec, client, input.Endpoint, p.processes.resourceDir(interfaceItem.ID))
++		} else {
++			config, err = p.adapter.RenderClient(interfaceItem.Spec, client, input.Endpoint)
++		}
+ 		if err != nil {
+ 			return models.ActionResult{}, err
+ 		}
+diff --git a/providers/xray/link.go b/providers/xray/link.go
+index f280de4..b4325a6 100644
+--- a/providers/xray/link.go
++++ b/providers/xray/link.go
+@@ -18,6 +18,7 @@ package xray
+ 
+ import (
+ 	"encoding/json"
++	"errors"
+ 	"net"
+ 	"strconv"
+ 
+@@ -30,6 +31,9 @@ func (Adapter) PrepareLink(raw json.RawMessage, _ models.Link, endpoint models.L
+ 	if err != nil {
+ 		return proxy.Peer{}, models.RouteDriver{}, err
+ 	}
++	if spec.Reality {
++		return proxy.Peer{}, models.RouteDriver{}, errors.New("a Reality interface cannot be the target of a server-to-server link")
++	}
+ 	socksAddress, tunName, ipv4, ipv6 := proxy.RouteIdentifiers(routeID)
+ 	_, socksPort, err := net.SplitHostPort(socksAddress)
+ 	if err != nil {
+diff --git a/providers/xray/provider.go b/providers/xray/provider.go
+index 3dd82a5..d5c907d 100644
+--- a/providers/xray/provider.go
++++ b/providers/xray/provider.go
+@@ -47,6 +47,11 @@ type InterfaceSpec struct {
+ 	CertificateFile string `json:"certificateFile,omitempty"`
+ 	PrivateKeyFile  string `json:"privateKeyFile,omitempty"`
+ 	Disabled        bool   `json:"disabled,omitempty"`
++	// Reality switches the listener to VLESS+Reality with the Vision flow.
++	// Keys and the short id are generated on the host and never leave it,
++	// except the public part that goes into client links.
++	Reality     bool   `json:"reality,omitempty"`
++	RealityDest string `json:"realityDest,omitempty"`
+ }
+ 
+ type Adapter struct{}
+@@ -58,7 +63,7 @@ func (Adapter) APIVersion() string       { return APIVersion }
+ func (Adapter) FirewallProtocol() string { return "tcp" }
+ func (Adapter) InterfaceSchema() any     { return InterfaceSpec{} }
+ func (Adapter) InterfaceUISchema() json.RawMessage {
+-	return json.RawMessage(`{"ui:order":["name","listen","port","network","path","tls","serverName","insecure","certificateFile","privateKeyFile","disabled"]}`)
++	return json.RawMessage(`{"ui:order":["name","listen","port","network","path","tls","serverName","insecure","reality","realityDest","certificateFile","privateKeyFile","disabled"]}`)
+ }
+ 
+ func (Adapter) NewSecret() (string, error) { return uuid.NewV4().String(), nil }
+@@ -87,6 +92,22 @@ func (Adapter) ValidateInterface(raw json.RawMessage) error {
+ 	if spec.TLS && len(spec.ServerName) == 0 && len(spec.CertificateFile) == 0 {
+ 		return errors.New("serverName is required for the automatically generated TLS certificate")
+ 	}
++	if spec.Reality {
++		if spec.Network != "tcp" {
++			return errors.New("Reality requires the tcp network")
++		}
++		if spec.TLS {
++			return errors.New("Reality and TLS cannot be enabled together")
++		}
++		if len(spec.ServerName) == 0 {
++			return errors.New("Reality requires serverName: a real TLS 1.3 site to imitate")
++		}
++		if len(spec.RealityDest) > 0 {
++			if _, _, err := net.SplitHostPort(spec.RealityDest); err != nil {
++				return errors.New("realityDest must be host:port")
++			}
++		}
++	}
+ 	return nil
+ }
+ 
+@@ -103,7 +124,11 @@ func (a Adapter) RenderServer(raw json.RawMessage, peers []proxy.Peer, routes []
+ 		if peer.Spec.Disabled {
+ 			continue
+ 		}
+-		clients = append(clients, map[string]any{"id": peer.Secret, "email": peer.Spec.Name})
++		client := map[string]any{"id": peer.Secret, "email": peer.Spec.Name}
++		if spec.Reality {
++			client["flow"] = visionFlow
++		}
++		clients = append(clients, client)
+ 	}
+ 	stream := map[string]any{"network": spec.Network, "security": "none"}
+ 	if spec.Network == "ws" {
+@@ -120,6 +145,21 @@ func (a Adapter) RenderServer(raw json.RawMessage, peers []proxy.Peer, routes []
+ 			"certificates": []map[string]any{{"certificateFile": certificateFile, "keyFile": privateKeyFile}},
+ 		}
+ 	}
++	if spec.Reality {
++		keys, err := realityKeys(stateDir)
++		if err != nil {
++			return proxy.CoreConfig{}, err
++		}
++		dest := spec.RealityDest
++		if len(dest) == 0 {
++			dest = net.JoinHostPort(spec.ServerName, "443")
++		}
++		stream["security"] = "reality"
++		stream["realitySettings"] = map[string]any{
++			"target": dest, "serverNames": []string{spec.ServerName},
++			"privateKey": keys.private, "shortIds": []string{keys.shortID},
++		}
++	}
+ 	listen := spec.Listen
+ 	if len(listen) == 0 {
+ 		listen = "0.0.0.0"
+@@ -131,6 +171,11 @@ func (a Adapter) RenderServer(raw json.RawMessage, peers []proxy.Peer, routes []
+ 			"ip":     []string{"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "169.254.0.0/16", "100.64.0.0/10", "fc00::/7", "fe80::/10", "::1/128"},
+ 		}}},
+ 	}
++	if spec.Reality {
++		// A Reality listener is a public VPN entrance: its users must not
++		// reach the server itself or its private network.
++		outbound["settings"].(map[string]any)["finalRules"].([]map[string]any)[0]["action"] = "block"
++	}
+ 	if len(routes) > 0 {
+ 		host, portText, err := net.SplitHostPort(routes[0].SOCKS5)
+ 		if err != nil {
+@@ -160,7 +205,13 @@ func (a Adapter) RenderServer(raw json.RawMessage, peers []proxy.Peer, routes []
+ 	return proxy.CoreConfig{Data: data, Arguments: func(path string) []string { return []string{"run", "-config", path} }}, nil
+ }
+ 
+-func (Adapter) RenderClient(raw json.RawMessage, peer proxy.Peer, endpoint string) (string, error) {
++func (a Adapter) RenderClient(raw json.RawMessage, peer proxy.Peer, endpoint string) (string, error) {
++	return a.RenderClientState(raw, peer, endpoint, "")
++}
++
++// RenderClientState builds the client link. Reality interfaces need stateDir,
++// where the listener's key pair is kept.
++func (Adapter) RenderClientState(raw json.RawMessage, peer proxy.Peer, endpoint, stateDir string) (string, error) {
+ 	spec, err := decodeInterface(raw)
+ 	if err != nil {
+ 		return "", err
+@@ -171,7 +222,21 @@ func (Adapter) RenderClient(raw json.RawMessage, peer proxy.Peer, endpoint strin
+ 	query := url.Values{}
+ 	query.Set("type", spec.Network)
+ 	query.Set("encryption", "none")
+-	if spec.TLS {
++	if spec.Reality {
++		if len(stateDir) == 0 {
++			return "", errors.New("Reality link needs the interface state directory")
++		}
++		keys, err := realityKeys(stateDir)
++		if err != nil {
++			return "", err
++		}
++		query.Set("security", "reality")
++		query.Set("flow", visionFlow)
++		query.Set("sni", spec.ServerName)
++		query.Set("fp", "chrome")
++		query.Set("pbk", keys.public)
++		query.Set("sid", keys.shortID)
++	} else if spec.TLS {
+ 		query.Set("security", "tls")
+ 		query.Set("sni", spec.ServerName)
+ 		if spec.Insecure {
+diff --git a/providers/xray/reality.go b/providers/xray/reality.go
+new file mode 100644
+index 0000000..d926123
+--- /dev/null
++++ b/providers/xray/reality.go
+@@ -0,0 +1,96 @@
++// Added by the Krypton project (Apache-2.0).
++
++package xray
++
++import (
++	"crypto/ecdh"
++	"crypto/rand"
++	"encoding/base64"
++	"encoding/hex"
++	"encoding/json"
++	"errors"
++	"io/fs"
++	"os"
++	"path/filepath"
++)
++
++const visionFlow = "xtls-rprx-vision"
++
++type realityPair struct {
++	private, public, shortID string
++}
++
++type realityFile struct {
++	PrivateKey string `json:"privateKey"`
++	ShortID    string `json:"shortId"`
++}
++
++// realityKeys loads the interface's key pair, creating it on first use.
++func realityKeys(stateDir string) (realityPair, error) {
++	path := filepath.Join(stateDir, "reality.json")
++	data, err := os.ReadFile(path)
++	if errors.Is(err, fs.ErrNotExist) {
++		if err := createRealityFile(stateDir, path); err != nil {
++			return realityPair{}, err
++		}
++		data, err = os.ReadFile(path)
++	}
++	if err != nil {
++		return realityPair{}, err
++	}
++	var stored realityFile
++	if err := json.Unmarshal(data, &stored); err != nil {
++		return realityPair{}, err
++	}
++	raw, err := base64.RawURLEncoding.DecodeString(stored.PrivateKey)
++	if err != nil {
++		return realityPair{}, err
++	}
++	key, err := ecdh.X25519().NewPrivateKey(raw)
++	if err != nil {
++		return realityPair{}, err
++	}
++	return realityPair{
++		private: stored.PrivateKey,
++		public:  base64.RawURLEncoding.EncodeToString(key.PublicKey().Bytes()),
++		shortID: stored.ShortID,
++	}, nil
++}
++
++// createRealityFile writes a new pair without replacing one created meanwhile.
++func createRealityFile(stateDir, path string) error {
++	key, err := ecdh.X25519().GenerateKey(rand.Reader)
++	if err != nil {
++		return err
++	}
++	shortID := make([]byte, 8)
++	if _, err := rand.Read(shortID); err != nil {
++		return err
++	}
++	data, err := json.Marshal(realityFile{
++		PrivateKey: base64.RawURLEncoding.EncodeToString(key.Bytes()),
++		ShortID:    hex.EncodeToString(shortID),
++	})
++	if err != nil {
++		return err
++	}
++	if err := os.MkdirAll(stateDir, 0o700); err != nil {
++		return err
++	}
++	temporary, err := os.CreateTemp(stateDir, "reality-*")
++	if err != nil {
++		return err
++	}
++	defer os.Remove(temporary.Name())
++	_, err = temporary.Write(data)
++	if closeErr := temporary.Close(); err == nil {
++		err = closeErr
++	}
++	if err != nil {
++		return err
++	}
++	if err := os.Link(temporary.Name(), path); err != nil && !errors.Is(err, fs.ErrExist) {
++		return err
++	}
++	return nil
++}
+diff --git a/providers/xray/reality_test.go b/providers/xray/reality_test.go
+new file mode 100644
+index 0000000..0269dd4
+--- /dev/null
++++ b/providers/xray/reality_test.go
+@@ -0,0 +1,61 @@
++// Added by the Krypton project (Apache-2.0).
++
++package xray
++
++import (
++	"encoding/json"
++	"net/url"
++	"os"
++	"strings"
++	"testing"
++
++	"github.com/ks-tool/vpn-agent/v2/providers/proxy"
++)
++
++func TestReality(t *testing.T) {
++	spec := json.RawMessage(`{"name":"public","port":443,"network":"tcp","reality":true,"serverName":"www.example.com"}`)
++	peer := proxy.Peer{Spec: proxy.PeerSpec{Name: "alice"}, Secret: "123e4567-e89b-12d3-a456-426614174000"}
++	dir := t.TempDir()
++	config, err := (Adapter{}).RenderServer(spec, []proxy.Peer{peer}, nil, dir)
++	if err != nil {
++		t.Fatal(err)
++	}
++	for _, want := range []string{`"security": "reality"`, `"flow": "xtls-rprx-vision"`, `"action": "block"`} {
++		if !strings.Contains(string(config.Data), want) {
++			t.Fatalf("missing %s in %s", want, config.Data)
++		}
++	}
++	uri, err := (Adapter{}).RenderClientState(spec, peer, "192.0.2.1:443", dir)
++	if err != nil {
++		t.Fatal(err)
++	}
++	parsed, err := url.Parse(uri)
++	if err != nil {
++		t.Fatal(err)
++	}
++	query := parsed.Query()
++	if query.Get("security") != "reality" || query.Get("pbk") == "" || !strings.Contains(string(config.Data), query.Get("sid")) {
++		t.Fatalf("unexpected URI %s", uri)
++	}
++	again, err := (Adapter{}).RenderClientState(spec, peer, "192.0.2.1:443", dir)
++	if err != nil || again != uri {
++		t.Fatalf("keys are not stable: %v", err)
++	}
++	// Used by the end-to-end check with a real Xray core.
++	if out := os.Getenv("REALITY_E2E_OUT"); out != "" {
++		_ = os.WriteFile(out+"/server.json", config.Data, 0o600)
++		_ = os.WriteFile(out+"/uri.txt", []byte(uri), 0o600)
++	}
++}
++
++func TestRealityValidation(t *testing.T) {
++	for _, spec := range []string{
++		`{"name":"p","port":443,"network":"ws","path":"/x","reality":true,"serverName":"a.example"}`,
++		`{"name":"p","port":443,"network":"tcp","reality":true}`,
++		`{"name":"p","port":443,"network":"tcp","reality":true,"tls":true,"serverName":"a.example"}`,
++	} {
++		if (Adapter{}).ValidateInterface(json.RawMessage(spec)) == nil {
++			t.Fatalf("accepted %s", spec)
++		}
++	}
++}
