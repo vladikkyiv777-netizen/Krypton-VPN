@@ -28,10 +28,30 @@ def key(cfg):
                 account.update(user="-", **{"pass": "-"})
     return copy
 
+def status():
+    """Нагрузка этого сервера для админки."""
+    with open("/proc/meminfo") as f:
+        mem = {line.split(":")[0]: int(line.split()[1]) for line in f}
+    with open("/proc/net/dev") as f:
+        nets = [line.split(":") for line in f.readlines()[2:]]
+    disk = os.statvfs("/")
+    return {"host": os.environ["HOST"],
+            "xray": subprocess.run(["systemctl", "is-active", "-q", "xray"]).returncode == 0,
+            "load": min(100, round(os.getloadavg()[0] / os.cpu_count() * 100)),
+            "memory": round(100 - mem["MemAvailable"] * 100 / mem["MemTotal"]),
+            "disk": round(100 - disk.f_bavail * 100 / disk.f_blocks),
+            "traffic": sum(int(v.split()[0]) + int(v.split()[8]) for n, v in nets if n.strip() != "lo") / 1e9}
+
 def main():
     url = os.environ["PANEL"].rstrip("/") + "/api/node?host=" + urllib.parse.quote(os.environ["HOST"])
     if not url.startswith("https://"):
         raise SystemExit("PANEL должен начинаться с https://")
+    try:
+        report = urllib.request.Request(os.environ["PANEL"].rstrip("/") + "/api/node/status", json.dumps(status()).encode(),
+                                        {"Authorization": "Bearer " + os.environ["NODE_KEY"]})
+        urllib.request.urlopen(report, timeout=10).close()
+    except Exception as e:  # без отчёта ключи всё равно должны обновляться
+        print("отчёт не отправлен:", e)
     request = urllib.request.Request(url, headers={"Authorization": "Bearer " + os.environ["NODE_KEY"]})
     with urllib.request.urlopen(request, timeout=15) as reply:  # при ошибке ключи не меняются
         users = json.load(reply)["users"]
